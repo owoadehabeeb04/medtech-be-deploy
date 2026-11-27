@@ -62,6 +62,11 @@ export interface UpdateNotificationsDTO {
       sms?: boolean;
       desktop?: boolean;
     };
+    subscriptionAlert?: {
+      email?: boolean;
+      sms?: boolean;
+      desktop?: boolean;
+    };
     supportTicket?: {
       email?: boolean;
       sms?: boolean;
@@ -143,6 +148,11 @@ export interface UpdateAllSettingsDTO {
       desktop?: boolean;
     };
     payoutAlert?: {
+      email?: boolean;
+      sms?: boolean;
+      desktop?: boolean;
+    };
+    subscriptionAlert?: {
       email?: boolean;
       sms?: boolean;
       desktop?: boolean;

@@ -43,7 +43,7 @@ export class WalletFundingPaga {
     }
 
     const reference = this.newReference();
-    const chargeUrl = resolveChargeUrl(requestedReturnUrl);
+    const chargeUrl = resolveChargeUrl(requestedReturnUrl, "/wallet");
 
     await Transaction.create({
       merchantId: merchant.id,

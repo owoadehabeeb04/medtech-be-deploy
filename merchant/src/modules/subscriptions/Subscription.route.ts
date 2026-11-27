@@ -9,6 +9,12 @@ import DowngradePlanController from "./controllers/DowngradePlan.controller";
 import CancelDowngradeController from "./controllers/CancelDowngrade.controller";
 import CancelSubscriptionController from "./controllers/CancelSubscription.controller";
 import ToggleAutoRenewController from "./controllers/ToggleAutoRenew.controller";
+import GetUpgradeQuoteController from "./controllers/GetUpgradeQuote.controller";
+import RenewNowController from "./controllers/RenewNow.controller";
+import GetAutoRenewBanksController from "./controllers/GetAutoRenewBanks.controller";
+import SetupAutoRenewController from "./controllers/SetupAutoRenew.controller";
+import GetAutoRenewController from "./controllers/GetAutoRenew.controller";
+import DisconnectAutoRenewController from "./controllers/DisconnectAutoRenew.controller";
 import WebhookController from "./controllers/Webhook.controller";
 import { authMiddleware } from "../../middlewares/Auth.Middleware";
 
@@ -26,6 +32,12 @@ subscriptionRouter.post("/upgrade", authMiddleware, ownerOnly(), UpgradePlanCont
 subscriptionRouter.post("/downgrade", authMiddleware, ownerOnly(), DowngradePlanController);
 subscriptionRouter.post("/cancel-downgrade", authMiddleware, ownerOnly(), CancelDowngradeController);
 subscriptionRouter.post("/cancel", authMiddleware, ownerOnly(), CancelSubscriptionController);
+subscriptionRouter.get("/quote", authMiddleware, ownerOnly(), GetUpgradeQuoteController);
+subscriptionRouter.post("/renew", authMiddleware, ownerOnly(), RenewNowController);
+subscriptionRouter.get("/auto-renew/banks", authMiddleware, ownerOnly(), GetAutoRenewBanksController);
+subscriptionRouter.post("/auto-renew/setup", authMiddleware, ownerOnly(), SetupAutoRenewController);
+subscriptionRouter.get("/auto-renew", authMiddleware, ownerOnly(), GetAutoRenewController);
+subscriptionRouter.post("/auto-renew/disconnect", authMiddleware, ownerOnly(), DisconnectAutoRenewController);
 subscriptionRouter.patch("/auto-renew", authMiddleware, ownerOnly(), ToggleAutoRenewController);
 
 export default subscriptionRouter;

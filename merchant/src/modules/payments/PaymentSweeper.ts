@@ -8,6 +8,7 @@ import { WalletFundingPaga, PAGA_PROVIDER } from "../wallet/WalletFundingPaga.se
 import { isPagaCheckoutConfigured, getPagaBusinessClient } from "../../service/Payments/PagaClients";
 import { WalletWithdrawalPaga } from "../wallet/WalletWithdrawalPaga.service";
 import { alertOps } from "../../service/Payments/OpsAlert";
+import { SubscriptionBilling, CHANNEL_DIRECT_DEBIT } from "../subscriptions/SubscriptionBilling.service";
 
 // One number shared by every instance, so only one of them sweeps at a time
 const SWEEPER_LOCK_ID = 7340112;
@@ -69,6 +70,50 @@ export const sweepWalletFundings = async (now: Date = new Date()): Promise<Sweep
     }
   }
 
+  return summary;
+};
+
+/**
+ * Subscription payments made on Paga Checkout whose webhook or return page never arrived: ask Paga, settle the paid
+ * ones (the plan changes, or the money goes to the wallet if the subscription moved on), expire the abandoned ones.
+ * Direct Debit renewal charges are handled by the renewal job, not here.
+ */
+export const sweepSubscriptionPayments = async (now: Date = new Date()): Promise<SweepSummary> => {
+  const cfg = applicationConfig.payments;
+  const summary: SweepSummary = { checked: 0, credited: 0, expired: 0, errors: 0 };
+  const olderThan = new Date(now.getTime() - cfg.sweeperMinAgeMs);
+  const expireBefore = new Date(now.getTime() - cfg.pendingExpiryHours * 3600 * 1000);
+  const lateCutoff = new Date(expireBefore.getTime() - cfg.lateSuccessWindowDays * 24 * 3600 * 1000);
+
+  const candidates = await Transaction.findAll({
+    where: {
+      type: TransactionType.SUBSCRIPTION_PAYMENT,
+      paymentProvider: PAGA_PROVIDER,
+      createdAt: { [Op.lt]: olderThan, [Op.gt]: lateCutoff },
+      [Op.or]: [{ status: TransactionStatus.PENDING }, { status: TransactionStatus.FAILED, metadata: { expiredBySweeper: true } }],
+    } as any,
+    order: [["createdAt", "ASC"]],
+    limit: BATCH,
+  });
+
+  for (const payment of candidates) {
+    if ((payment.metadata || {}).channel === CHANNEL_DIRECT_DEBIT) continue;
+    summary.checked += 1;
+    const reference = payment.providerReference as string;
+    try {
+      const outcome = await WalletFundingPaga.check(payment);
+      if (outcome.state === "paid") {
+        await SubscriptionBilling.settle(reference, { source: "sweeper", paidKobo: outcome.paidKobo });
+        summary.credited += 1;
+      } else if (payment.status === TransactionStatus.PENDING && payment.createdAt < expireBefore) {
+        await payment.update({ status: TransactionStatus.FAILED, metadata: { ...(payment.metadata || {}), expiredBySweeper: true, expiredAt: now.toISOString() } });
+        summary.expired += 1;
+      }
+    } catch (error) {
+      summary.errors += 1;
+      console.error(`[Sweeper] subscription payment ${reference}:`, (error as Error).message);
+    }
+  }
   return summary;
 };
 
@@ -156,6 +201,9 @@ export const runSweeperOnce = async (sequelize: Sequelize): Promise<SweepSummary
     });
     if (!rows?.[0]?.locked) return null;
     const fundings = await sweepWalletFundings();
+    await sweepSubscriptionPayments().then((r) => {
+      if (r.credited || r.expired || r.errors) console.log("[Sweeper] subscription payments", r);
+    });
     await sweepWithdrawals().then((w) => {
       if (w.sent || w.completed || w.refunded || w.stuck || w.errors) console.log("[Sweeper] withdrawals", w);
     });

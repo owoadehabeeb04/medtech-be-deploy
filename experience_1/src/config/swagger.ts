@@ -1308,13 +1308,15 @@ const options: swaggerJsdoc.Options = {
 				},
 				WalletFundingInitResponse: {
 					type: "object",
-					description: "Redirect the user to authorizationUrl to complete payment, then call POST /drugstore/wallet/confirm-funding with reference.",
+					description: "Open authorizationUrl in the in-app browser to complete payment. Keep the reference: call POST /drugstore/wallet/confirm-funding with it when the customer comes back.",
 					properties: {
-						reference: { type: "string" },
+						reference: { type: "string", description: "Paga references start with EXP-WF-." },
 						authorizationUrl: { type: "string" },
-						accessCode: { type: "string" },
+						accessCode: { type: "string", nullable: true, description: "Paystack only; null for Paga." },
 						amount: { type: "number", example: 5000 },
 						currency: { type: "string", example: "NGN" },
+						provider: { type: "string", enum: ["paga", "paystack"] },
+						expiresAt: { type: "string", format: "date-time", description: "Paga only. After this time an unpaid top-up is given up; a payment that still arrives is credited anyway." },
 					},
 				},
 				ConfirmWalletFundingRequest: {
@@ -1377,6 +1379,7 @@ const options: swaggerJsdoc.Options = {
 			{ name: "Drugstore", description: "Consumer-facing pharmacy ordering: catalog, cart, prescriptions, and checkout." },
 			{ name: "Drugstore Internal", description: "Service-to-service endpoints called only by the merchant backend (HMAC-signed, not user-authenticated)." },
 			{ name: "Drugstore Wallet", description: "Drugstore wallet balance/funding and saved cards, used as payment methods at checkout." },
+			{ name: "Payments", description: "Public payment endpoints used by Paga: the payment notification (webhook) and the page the customer returns to after paying." },
 		],
 	},
 	apis: [path.join(srcPath, "modules/**/*.route.ts"), path.join(srcPath, "modules/**/*.controller.ts")],

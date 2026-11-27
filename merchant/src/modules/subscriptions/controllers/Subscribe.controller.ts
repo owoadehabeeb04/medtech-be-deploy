@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { SubscriptionService } from "../Subscription.service";
 import { validateSchema } from "@medtech/utils";
+import { IdempotencyService } from "../../payments/Idempotency.service";
 import { subscribeSchema } from "../Subscription.schema";
 
 export default async (req: Request, res: Response, next: NextFunction) => {
@@ -20,12 +21,18 @@ export default async (req: Request, res: Response, next: NextFunction) => {
       return next();
     }
 
-    const result = await SubscriptionService.subscribe(
+    const run = () => SubscriptionService.subscribe(
       String(user.id),
       value.planId,
       value.paymentMethod,
       value.returnUrl
     );
+
+    // With an Idempotency-Key header, a retry (double tap, network drop) returns the first result instead of paying twice
+    const idempotencyKey = req.get("Idempotency-Key");
+    const result = idempotencyKey
+      ? (await IdempotencyService.run(`merchant:${user.id}:subscription-subscribe`, idempotencyKey, req.body, run)).value
+      : await run();
 
     res.status(200);
     res.response = {
@@ -43,10 +50,16 @@ export default async (req: Request, res: Response, next: NextFunction) => {
  * /api/v1/merchant/subscriptions/subscribe:
  *   post:
  *     summary: "Subscribe"
- *     description: "Subscribe for the merchant API."
+ *     description: "Move from the Free plan to a paid plan. paymentMethod wallet: paid immediately from the wallet in one locked step. card or bank_transfer: returns a Paga Checkout link (authorizationUrl); redirect the merchant to it. Paga then sends them to the merchant app /callback page (or the returnUrl given, if its origin is allowed) with charge_reference, status_message and status_code; that page must send charge_reference to POST /subscriptions/confirm-payment and never trust the redirect values. The plan also activates automatically when Paga confirms, so closing the page loses nothing. The amount is always set by the server. Send an Idempotency-Key header to make retries safe."
  *     operationId: "merchant_post_api_v1_merchant_subscriptions_subscribe"
  *     tags: ["Subscriptions"]
  *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: header
+ *         name: Idempotency-Key
+ *         required: false
+ *         schema: { type: string }
+ *         description: "Any unique value (e.g. a UUID). Repeating the request with the same key and body returns the first result instead of charging twice; the same key with a different body returns 409."
  *     requestBody:
  *       required: true
  *       content:
@@ -65,5 +78,7 @@ export default async (req: Request, res: Response, next: NextFunction) => {
  *       401:
  *         description: "Authentication required"
  *       409:
- *         description: "Business rule conflict"
+ *         description: "Idempotency-Key reused with a different request, another request with this key still running, or a renewal charge is being processed by the bank"
+ *       503:
+ *         description: "Payments are temporarily unavailable (Paga not reachable or not configured). Safe to retry."
  */

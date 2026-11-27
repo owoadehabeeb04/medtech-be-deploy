@@ -70,6 +70,16 @@ export class Subscription extends Model<Subscription> {
   @Column(DataType.DATE)
   declare cancelledAt: Date;
 
+  // Set while the period has ended unpaid: the plan stays until this moment, then the merchant drops to Free
+  @AllowNull(true)
+  @Column(DataType.DATE)
+  declare graceEndsAt: Date | null;
+
+  // The last reminder sent for the current period (e.g. "pre3:2026-12-01"), so each reminder goes out once
+  @AllowNull(true)
+  @Column(DataType.STRING(60))
+  declare lastReminderKey: string | null;
+
   // Associations
   @BelongsTo(() => Merchant)
   declare merchant: Merchant;

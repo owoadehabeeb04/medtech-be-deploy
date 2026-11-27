@@ -83,6 +83,29 @@ export type Configuration = {
 	cardEncryption?: {
 		key: string;
 	};
+	// Paga (payments are moving here from Paystack). Same Paga account as the merchant service; keys come from the Business Portal.
+	paga?: {
+		env: "test" | "live";
+		publicKey: string;
+		secretKey: string;
+		hashKey: string;
+		timeoutMs: number;
+		checkoutUrl: string;
+		checkoutVerifyUrl: string;
+	};
+	payments?: {
+		publicBaseUrl: string;
+		walletFundingProvider: string;
+		// Where Paga sends the customer's browser after paying; the page there lets them return to the app
+		returnUrl: string;
+		appDeepLink: string;
+		pendingExpiryMinutes: number;
+		lateSuccessWindowDays: number;
+		sweeperEnabled: boolean;
+		sweeperIntervalMs: number;
+		sweeperMinAgeMs: number;
+		trustSignedCallbackWhenVerifyUnavailable: boolean;
+	};
 };
 
 export const applicationConfig: Configuration = {
@@ -166,4 +189,34 @@ export const applicationConfig: Configuration = {
 	cardEncryption: {
 		key: process.env.DRUGSTORE_CARD_ENCRYPTION_KEY || "",
 	},
+	paga: {
+		env: process.env.PAGA_ENV === "live" ? "live" : "test",
+		publicKey: process.env.PAGA_PUBLIC_KEY || "",
+		secretKey: process.env.PAGA_SECRET_KEY || "",
+		hashKey: process.env.PAGA_HASH_KEY || "",
+		timeoutMs: Number(process.env.PAGA_TIMEOUT_MS) || 20000,
+		// Optional overrides of the Checkout hosts (local tests against a fake Paga)
+		checkoutUrl: process.env.PAGA_CHECKOUT_URL || "",
+		checkoutVerifyUrl: process.env.PAGA_CHECKOUT_VERIFY_URL || "",
+	},
+	payments: (() => {
+		const publicBaseUrl = (process.env.PUBLIC_BASE_URL || process.env.BASE_API_URL || "http://localhost:6200").replace(/\/+$/, "");
+		return {
+			// Public address of THIS backend (Paga posts webhooks here). Must be reachable from the internet.
+			publicBaseUrl,
+			// "paga" (default) or "paystack" (emergency fallback for NEW wallet top-ups)
+			walletFundingProvider: (process.env.PAYMENT_PROVIDER_WALLET_FUNDING || process.env.PAYMENT_PROVIDER || "paga").toLowerCase(),
+			returnUrl: process.env.PAYMENT_RETURN_URL || publicBaseUrl + "/api/v1/main/payments/return",
+			appDeepLink: process.env.MOBILE_APP_DEEP_LINK || "",
+			// Follows Paga's own window for a transfer account (about 30 minutes) unless Paga gives an expiry
+			pendingExpiryMinutes: Number(process.env.PAYMENT_PENDING_EXPIRY_MINUTES) || 30,
+			lateSuccessWindowDays: Number(process.env.PAYMENT_LATE_SUCCESS_DAYS) || 7,
+			sweeperEnabled: process.env.PAYMENT_SWEEPER_ENABLED !== "false",
+			sweeperIntervalMs: (Number(process.env.PAYMENT_SWEEPER_INTERVAL_SECONDS) || 300) * 1000,
+			sweeperMinAgeMs: (Number(process.env.PAYMENT_SWEEPER_MIN_AGE_SECONDS) || 120) * 1000,
+			// Paga's docs call the signed callback "the one to trust". If Paga's verify call is unavailable, a callback with a valid
+			// signature and the expected amount is still applied. Set to "false" to require a successful verify always.
+			trustSignedCallbackWhenVerifyUnavailable: process.env.PAGA_TRUST_SIGNED_CALLBACK !== "false",
+		};
+	})(),
 };

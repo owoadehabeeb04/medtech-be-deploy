@@ -6,6 +6,7 @@ import { TransactionType } from "../../constants/enums";
 import { PaymentEventService } from "./PaymentEvent.service";
 import { WalletService } from "../wallet/Wallet.service";
 import { WalletFundingPaga, PAGA_PROVIDER } from "../wallet/WalletFundingPaga.service";
+import { SubscriptionBilling } from "../subscriptions/SubscriptionBilling.service";
 
 const ok = (res: Response, next: NextFunction, message: string) => {
   res.status(200);
@@ -57,7 +58,7 @@ export default async (req: Request, res: Response, next: NextFunction) => {
     const transaction = await Transaction.findOne({
       where: { providerReference: reference, paymentProvider: PAGA_PROVIDER },
     });
-    if (!transaction || transaction.type !== TransactionType.WALLET_FUNDING) {
+    if (!transaction || (transaction.type !== TransactionType.WALLET_FUNDING && transaction.type !== TransactionType.SUBSCRIPTION_PAYMENT)) {
       await WalletFundingPaga.recordUnmatched(reference, null, "unknown_reference", { source: "webhook", eventId: event.id });
       await PaymentEventService.markIgnored(event.id, "no matching funding");
       return ok(res, next, "Received");
@@ -66,11 +67,15 @@ export default async (req: Request, res: Response, next: NextFunction) => {
     try {
       const outcome = await WalletFundingPaga.check(transaction);
       if (outcome.state === "paid") {
-        const result = await WalletService.settleFundingTransaction(reference, {
-          source: "paga_webhook",
-          expectedAmount: outcome.paidKobo,
-        });
-        WalletService.queueWalletFundingNotification(reference, result);
+        if (transaction.type === TransactionType.SUBSCRIPTION_PAYMENT) {
+          await SubscriptionBilling.settle(reference, { source: "paga_webhook", paidKobo: outcome.paidKobo });
+        } else {
+          const result = await WalletService.settleFundingTransaction(reference, {
+            source: "paga_webhook",
+            expectedAmount: outcome.paidKobo,
+          });
+          WalletService.queueWalletFundingNotification(reference, result);
+        }
       }
       await PaymentEventService.markProcessed(event.id);
     } catch (error) {

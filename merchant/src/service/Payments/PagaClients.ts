@@ -1,4 +1,4 @@
-import { PagaBusinessClient, PagaConfig } from "@medtech/utils";
+import { PagaBusinessClient, PagaCollectClient, PagaConfig } from "@medtech/utils";
 import { applicationConfig } from "../../config";
 
 const { paga } = applicationConfig;
@@ -23,6 +23,7 @@ const baseConfig = (): PagaConfig => ({
     ...(paga.businessUrl ? { business: paga.businessUrl } : {}),
     ...(paga.checkoutUrl ? { checkout: paga.checkoutUrl } : {}),
     ...(paga.checkoutVerifyUrl ? { checkoutVerify: paga.checkoutVerifyUrl } : {}),
+    ...(paga.collectUrl ? { collect: paga.collectUrl } : {}),
   },
 });
 
@@ -53,3 +54,13 @@ export const getPagaCheckoutConfig = (): PagaConfig => {
 };
 
 export const isPagaCheckoutConfigured = (): boolean => !!(paga.publicKey && paga.secretKey && paga.hashKey);
+
+let collectClient: PagaCollectClient | null = null;
+
+/** The Collect API client (Direct Debit mandates and charges). Built once, on first use. */
+export const getPagaCollectClient = (): PagaCollectClient => {
+  if (collectClient) return collectClient;
+  // Same keys as Checkout (public, secret, hash)
+  collectClient = new PagaCollectClient(getPagaCheckoutConfig());
+  return collectClient;
+};

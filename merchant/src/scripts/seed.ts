@@ -192,6 +192,7 @@ async function seedDatabase() {
           offlineSaleRecorded: { email: true, sms: false, desktop: true },
           lowStock: { email: true, sms: false, desktop: true },
           payoutAlert: { email: true, sms: false, desktop: true },
+          subscriptionAlert: { email: true, sms: false, desktop: true },
           supportTicket: { email: true, sms: false, desktop: true },
         },
         storePreferences: {

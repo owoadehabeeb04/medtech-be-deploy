@@ -47,6 +47,7 @@ export class MerchantSettings extends Model<MerchantSettings> {
     offlineSaleRecorded: { email: false, sms: false, desktop: true },
     lowStock: { email: false, sms: false, desktop: true },
     payoutAlert: { email: false, sms: false, desktop: true },
+    subscriptionAlert: { email: true, sms: false, desktop: true },
     supportTicket: { email: false, sms: false, desktop: true },
   })
   @Column(DataType.JSONB)
@@ -56,6 +57,7 @@ export class MerchantSettings extends Model<MerchantSettings> {
     offlineSaleRecorded: { email: boolean; sms: boolean; desktop: boolean };
     lowStock: { email: boolean; sms: boolean; desktop: boolean };
     payoutAlert: { email: boolean; sms: boolean; desktop: boolean };
+    subscriptionAlert: { email: boolean; sms: boolean; desktop: boolean };
     supportTicket: { email: boolean; sms: boolean; desktop: boolean };
   };
 

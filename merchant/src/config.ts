@@ -86,6 +86,8 @@ export const applicationConfig = {
     authToken: process.env.TWILIO_AUTH_TOKEN || "",
     from: process.env.TWILIO_SMS_FROM || "",
     messagingServiceSid: process.env.TWILIO_MESSAGING_SERVICE_SID || "",
+    // Optional override of Twilio's address (local tests against a fake); empty = the real https://api.twilio.com
+    baseUrl: process.env.TWILIO_BASE_URL || "",
   },
   
   aws: {
@@ -145,6 +147,8 @@ export const applicationConfig = {
     // Optional overrides of the Checkout hosts (local tests against a fake)
     checkoutUrl: process.env.PAGA_CHECKOUT_URL || "",
     checkoutVerifyUrl: process.env.PAGA_CHECKOUT_VERIFY_URL || "",
+    // Optional override of the Collect API host (Direct Debit; local tests against a fake)
+    collectUrl: process.env.PAGA_COLLECT_URL || "",
     timeoutMs: Number(process.env.PAGA_TIMEOUT_MS) || 20000,
     // validateDepositToBank requires an amount; Paga does not say which to use for name lookups.
     nameLookupAmountKobo: Math.round((Number(process.env.PAGA_NAME_LOOKUP_AMOUNT_NAIRA) || 100) * 100),
@@ -165,6 +169,27 @@ export const applicationConfig = {
     sweeperIntervalMs: (Number(process.env.PAYMENT_SWEEPER_INTERVAL_SECONDS) || 300) * 1000,
     // Only payments older than this are checked (gives the webhook time to arrive first)
     sweeperMinAgeMs: (Number(process.env.PAYMENT_SWEEPER_MIN_AGE_SECONDS) || 120) * 1000,
+  },
+
+  // Subscriptions: billing periods, renewals and Direct Debit
+  subscriptions: {
+    // "paga" (default) or "paystack" (emergency fallback for NEW subscribe/upgrade payments)
+    provider: (process.env.PAYMENT_PROVIDER_SUBSCRIPTIONS || process.env.PAYMENT_PROVIDER || "paga").toLowerCase(),
+    periodDays: Number(process.env.SUBSCRIPTION_PERIOD_DAYS) || 30,
+    // After a period ends unpaid the merchant keeps the plan this long (past_due) before dropping to Free
+    graceDays: Number(process.env.SUBSCRIPTION_GRACE_DAYS) || 5,
+    // Pay-link reminders go out this many days before the period ends (and one day before)
+    reminderDaysBefore: Number(process.env.SUBSCRIPTION_REMINDER_DAYS) || 3,
+    // Direct Debit charge attempts, in days after the period end: first attempt on the day, then these retries
+    retryDaysAfterEnd: (process.env.SUBSCRIPTION_RETRY_DAYS || "1,3").split(",").map((v) => Number(v.trim())).filter((v) => Number.isFinite(v) && v > 0),
+    jobEnabled: process.env.SUBSCRIPTION_JOB_ENABLED !== "false",
+    jobIntervalMs: (Number(process.env.SUBSCRIPTION_JOB_INTERVAL_SECONDS) || 3600) * 1000,
+    // A Direct Debit charge is only polled with Paga after this long (the bank's callback normally arrives first)
+    chargePollMinAgeMs: (Number(process.env.SUBSCRIPTION_CHARGE_POLL_MIN_AGE_SECONDS) || 120) * 1000,
+    // A Direct Debit mandate lasts this many years (Paga allows up to 5)
+    mandateYears: Math.min(5, Number(process.env.SUBSCRIPTION_MANDATE_YEARS) || 5),
+    // How long a charge or mandate may stay unresolved before the platform team is alerted
+    stuckAlertHours: Number(process.env.SUBSCRIPTION_STUCK_ALERT_HOURS) || 12,
   },
 
   // Withdrawals (payouts from a merchant's wallet to their bank account)

@@ -38,7 +38,11 @@ import { DrugstoreWalletTransaction } from "../modules/drugstore/DrugstoreWallet
 import { DrugstoreSavedCard } from "../modules/drugstore/DrugstoreSavedCard.model";
 import { ensureSpecialitySeedData } from "../modules/speciality/Speciality.seed";
 import { applicationConfig } from "../config";
-import { ensureOrderServiceChargeColumn } from "./migrations";
+import { DrugstorePayment } from "../modules/payments/DrugstorePayment.model";
+import { PaymentWebhookEvent } from "../modules/payments/PaymentWebhookEvent.model";
+import { UnmatchedPayment } from "../modules/payments/UnmatchedPayment.model";
+import { IdempotencyKey } from "../modules/payments/IdempotencyKey.model";
+import { ensureOrderServiceChargeColumn, ensurePaymentTables } from "./migrations";
 dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
 const connection = async () => {
@@ -60,6 +64,10 @@ const connection = async () => {
 		DrugstoreWallet,
 		DrugstoreWalletTransaction,
 		DrugstoreSavedCard,
+		DrugstorePayment,
+		PaymentWebhookEvent,
+		UnmatchedPayment,
+		IdempotencyKey,
 	];
 	const models = [...user_mod, ...extra_user_mod, ...permission_mod, ...medic_mod, ...doctor_settings_mod, ...doctor_reviews_mod, ...drugstore_mod];
 	const dbHost = process.env.EXPERIENCE1_DB_HOST || process.env.DB_HOST;
@@ -95,6 +103,7 @@ const connection = async () => {
 	try {
 		await sequelize.authenticate();
 		await ensureOrderServiceChargeColumn(sequelize);
+		await ensurePaymentTables(sequelize);
 		if ((process.env.APP_ENV || process.env.NODE_ENV) !== "production" || process.env.FORCE_SYNC === "true") {
 			await sequelize.sync({ alter: true });
 		}

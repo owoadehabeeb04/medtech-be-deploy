@@ -29,6 +29,7 @@ export async function runMigrations(sequelize: Sequelize): Promise<void> {
   await addProviderColumnsToTransactions(queryInterface);
   await addBankCodeProviderColumn(queryInterface);
   await addDataMigrationsTable(queryInterface);
+  await addSubscriptionBillingSchema(queryInterface);
 }
 
 /** Schema only: no product data backfill. The model creates this index on new databases. */
@@ -873,6 +874,66 @@ export async function addOrderServiceChargeColumn(queryInterface: any): Promise<
     }
   } catch (error: any) {
     if (isMissingTable(error)) return;
+    throw error;
+  }
+}
+
+
+/**
+ * Subscriptions on Paga: grace period + reminder tracking on subscriptions, the Direct Debit mandates table, and
+ * a payment-notification default for the new subscriptionAlert event. Idempotent.
+ */
+async function addSubscriptionBillingSchema(queryInterface: any): Promise<void> {
+  try {
+    const sql = queryInterface.sequelize;
+    if (!(await tableExists(queryInterface, "subscriptions")) || !(await tableExists(queryInterface, "merchants"))) return;
+
+    await sql.query('ALTER TABLE "subscriptions" ADD COLUMN IF NOT EXISTS "grace_ends_at" TIMESTAMP WITH TIME ZONE');
+    await sql.query('ALTER TABLE "subscriptions" ADD COLUMN IF NOT EXISTS "last_reminder_key" VARCHAR(60)');
+
+    if (!(await tableExists(queryInterface, "subscription_mandates"))) {
+      await queryInterface.createTable("subscription_mandates", {
+        id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true, allowNull: false },
+        merchant_id: { type: DataTypes.UUID, allowNull: false, references: { model: "merchants", key: "id" }, onDelete: "CASCADE" },
+        subscription_id: { type: DataTypes.UUID, allowNull: false, references: { model: "subscriptions", key: "id" }, onDelete: "CASCADE" },
+        reference_number: { type: DataTypes.STRING(60), allowNull: false },
+        account_reference: { type: DataTypes.STRING(60), allowNull: false },
+        status: { type: DataTypes.STRING(20), allowNull: false, defaultValue: "pending" },
+        bank_id: { type: DataTypes.STRING(100), allowNull: true },
+        bank_name: { type: DataTypes.STRING(120), allowNull: true },
+        account_last4: { type: DataTypes.STRING(4), allowNull: true },
+        ceiling_kobo: { type: DataTypes.INTEGER, allowNull: false },
+        activation_amount_kobo: { type: DataTypes.INTEGER, allowNull: true },
+        activation_account_number: { type: DataTypes.STRING(20), allowNull: true },
+        activation_bank_name: { type: DataTypes.STRING(120), allowNull: true },
+        expires_at: { type: DataTypes.DATE, allowNull: true },
+        disable_requested_at: { type: DataTypes.DATE, allowNull: true },
+        disabled_at: { type: DataTypes.DATE, allowNull: true },
+        last_checked_at: { type: DataTypes.DATE, allowNull: true },
+        metadata: { type: DataTypes.JSONB, allowNull: true },
+        created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+        updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+      });
+      console.log("[Migration] Created subscription_mandates table");
+    }
+    await sql.query('CREATE UNIQUE INDEX IF NOT EXISTS subscription_mandates_reference ON subscription_mandates (reference_number)');
+    await sql.query('CREATE UNIQUE INDEX IF NOT EXISTS subscription_mandates_account_reference ON subscription_mandates (account_reference)');
+    // At most one live mandate per subscription: a second concurrent set-up cannot slip in
+    await sql.query(
+      `CREATE UNIQUE INDEX IF NOT EXISTS subscription_mandates_one_live ON subscription_mandates (subscription_id) WHERE status IN ('pending','verified','approved')`
+    );
+    await sql.query('CREATE INDEX IF NOT EXISTS subscription_mandates_status ON subscription_mandates (status, last_checked_at)');
+
+    // The transactions table gains no column; subscription payments use payment_provider/provider_reference like wallet funding.
+    await sql.query(
+      `UPDATE merchant_settings
+       SET notification_preferences = COALESCE(notification_preferences, '{}'::jsonb) || jsonb_build_object(
+         'subscriptionAlert', COALESCE(notification_preferences->'subscriptionAlert', '{"email":true,"sms":false,"desktop":true}'::jsonb))
+       WHERE notification_preferences IS NULL OR NOT (notification_preferences ? 'subscriptionAlert')`
+    );
+  } catch (error: any) {
+    if (isMissingTable(error)) return;
+    console.error("[Migration] Error adding subscription billing schema:", error.message);
     throw error;
   }
 }

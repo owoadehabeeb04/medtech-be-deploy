@@ -29,7 +29,7 @@ export default async (req: Request, res: Response, next: NextFunction) => {
     res.response = {
       message: result.message,
       statusCode: 200,
-      data: { autoRenew: result.autoRenew },
+      data: { autoRenew: result.autoRenew, needsMandateSetup: result.needsMandateSetup },
     };
     return next();
   } catch (error) {
@@ -41,7 +41,7 @@ export default async (req: Request, res: Response, next: NextFunction) => {
  * /api/v1/merchant/subscriptions/auto-renew:
  *   patch:
  *     summary: "Toggle auto renew"
- *     description: "Toggle auto renew for the merchant API."
+ *     description: "Switch automatic renewal on or off. Off: the plan ends at the end of the paid period, and the bank Direct Debit (if any) is stopped immediately. On: renewal is charged to the connected bank account; data.needsMandateSetup is true when no bank account is connected yet (use POST /subscriptions/auto-renew/setup), in which case renewals are paid with the pay link (POST /subscriptions/renew)."
  *     operationId: "merchant_patch_api_v1_merchant_subscriptions_auto_renew"
  *     tags: ["Subscriptions"]
  *     security: [{ bearerAuth: [] }]

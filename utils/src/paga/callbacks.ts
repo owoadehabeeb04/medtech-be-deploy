@@ -53,6 +53,36 @@ export const verifyCollectCallback = (payload: any, hashKey: string): CallbackVe
   return hashesMatch(pagaHash(parts, hashKey), payload.hash) ? { valid: true } : { valid: false, reason: "hash mismatch" };
 };
 
+/**
+ * Direct Debit mandate callback (event "Tokenization", sent on VERIFIED and APPROVED).
+ * Hash = statusCode + timeStamp + accountNumber + bankName + referenceNumber + mandateStatus + hashKey, each value exactly as received.
+ */
+export const verifyMandateCallback = (payload: any, hashKey: string): CallbackVerdict => {
+  if (!payload || typeof payload !== "object") return { valid: false, reason: "empty payload" };
+  if (!payload.notificationId || !payload.referenceNumber || !payload.timeStamp) {
+    return { valid: false, reason: "missing notificationId, referenceNumber or timeStamp" };
+  }
+  const expected = pagaHash(
+    [payload.statusCode, payload.timeStamp, payload.accountNumber, payload.bankName, payload.referenceNumber, payload.mandateStatus],
+    hashKey
+  );
+  return hashesMatch(expected, payload.hash) ? { valid: true } : { valid: false, reason: "hash mismatch" };
+};
+
+/**
+ * Direct Debit charge callback (event "Charge_Complete").
+ * Hash = statusCode + referenceNumber + accountReference + amount + hashKey; amount has two decimals and no commas.
+ */
+export const verifyChargeCallback = (payload: any, hashKey: string): CallbackVerdict => {
+  if (!payload || typeof payload !== "object") return { valid: false, reason: "empty payload" };
+  const amount = asAmountString(payload.amount);
+  if (!payload.notificationId || !payload.referenceNumber || amount === null) {
+    return { valid: false, reason: "missing notificationId, referenceNumber or amount" };
+  }
+  const expected = pagaHash([payload.statusCode, payload.referenceNumber, payload.accountReference, amount], hashKey);
+  return hashesMatch(expected, payload.hash) ? { valid: true } : { valid: false, reason: "hash mismatch" };
+};
+
 /** The only hash-parameter list we accept for deposit-to-bank callbacks (documented). */
 export const BUSINESS_CALLBACK_PARAMETERS = "referenceNumber,transactionDate,transactionId,amount,sessionId,hashKey";
 

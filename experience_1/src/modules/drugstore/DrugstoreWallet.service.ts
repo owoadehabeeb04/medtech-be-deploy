@@ -5,6 +5,9 @@ import { ApiResponse } from "../../utils/common.dto";
 import { DrugstoreWallet } from "./DrugstoreWallet.model";
 import { DrugstoreWalletTransaction } from "./DrugstoreWalletTransaction.model";
 import { DrugstorePaystackService } from "./DrugstorePaystack.service";
+import { applicationConfig } from "../../config";
+import { DrugstorePayment } from "../payments/DrugstorePayment.model";
+import { DrugstorePaymentService, PaymentUnavailableError, UNAVAILABLE_MESSAGE } from "../payments/DrugstorePayment.service";
 
 const toNumber = (value: unknown): number => {
 	const parsed = Number(value);
@@ -34,6 +37,12 @@ export class DrugstoreWalletService {
 
 	static async initiateFunding(userId: number, amountNgn: number, userEmail: string): Promise<ApiResponse> {
 		await this.getOrCreateWallet(userId);
+
+		// Paga is the default; the switch lets us fall back to Paystack in an emergency
+		if (applicationConfig.payments!.walletFundingProvider !== "paystack") {
+			return DrugstorePaymentService.startWalletFunding(userId, amountNgn, userEmail);
+		}
+
 		const reference = `wlt_${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`;
 
 		const payment = await DrugstorePaystackService.initializeTransaction(userEmail, Math.round(amountNgn * 100), reference, {
@@ -55,7 +64,60 @@ export class DrugstoreWalletService {
 		};
 	}
 
+	/**
+	 * Confirm a Paga top-up. "Not paid yet" is a normal answer (202), never a failure: the customer may still be on Paga's page,
+	 * or the bank may be slow. The wallet is credited exactly once however many times this, the webhook and the sweeper run.
+	 */
+	private static async confirmPagaFunding(userId: number, reference: string): Promise<ApiResponse> {
+		const payment = await DrugstorePayment.findOne({ where: { reference, purpose: "wallet_funding" } });
+		if (!payment || payment.userId !== userId) {
+			return { status: false, code: 404, message: "Funding transaction not found. Please check the payment reference." };
+		}
+
+		if (payment.status === "success") {
+			const wallet = await this.getOrCreateWallet(userId);
+			return { status: true, code: 200, message: "Wallet funding already confirmed", data: serializeWallet(wallet) };
+		}
+
+		let check;
+		try {
+			check = await DrugstorePaymentService.check(payment);
+		} catch (error) {
+			if (error instanceof PaymentUnavailableError) return { status: false, code: 503, message: UNAVAILABLE_MESSAGE };
+			throw error;
+		}
+
+		if (check.state === "waiting") {
+			const wallet = await this.getOrCreateWallet(userId);
+			return {
+				status: true,
+				code: 202,
+				message: "We haven't received confirmation of this payment yet. If you have paid, it will be credited to your wallet automatically within a few minutes.",
+				data: { status: payment.status === "pending" ? "pending" : "expired", ...serializeWallet(wallet) },
+			};
+		}
+		if (check.state === "mismatch") {
+			return { status: false, code: 409, message: "The amount paid does not match this funding request. Our team has been notified." };
+		}
+
+		const result = await DrugstorePaymentService.settle(reference, { source: "confirm", paidKobo: check.paidKobo });
+		if (result.outcome === "credited") {
+			return { status: true, code: 200, message: "Wallet funded successfully", data: serializeWallet(result.wallet) };
+		}
+		if (result.outcome === "already") {
+			const wallet = await this.getOrCreateWallet(userId);
+			return { status: true, code: 200, message: "Wallet funding already confirmed", data: serializeWallet(wallet) };
+		}
+		if (result.outcome === "mismatch") {
+			return { status: false, code: 409, message: "The amount paid does not match this funding request. Our team has been notified." };
+		}
+		return { status: false, code: 404, message: "Funding transaction not found. Please check the payment reference." };
+	}
+
 	static async confirmFunding(userId: number, reference: string): Promise<ApiResponse> {
+		// References we create for Paga start with EXP-; anything else is a Paystack top-up started before the move
+		if (reference.startsWith("EXP-")) return this.confirmPagaFunding(userId, reference);
+
 		const existingTransaction = await DrugstoreWalletTransaction.findOne({ where: { reference } });
 		if (existingTransaction) {
 			const wallet = await DrugstoreWallet.findByPk(existingTransaction.walletId);
