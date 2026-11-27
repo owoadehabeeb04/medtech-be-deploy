@@ -104,6 +104,11 @@ export const updateNotificationsSchema = Joi.object({
       sms: Joi.boolean().optional(),
       desktop: Joi.boolean().optional(),
     }).optional(),
+    subscriptionAlert: Joi.object({
+      email: Joi.boolean().optional(),
+      sms: Joi.boolean().optional(),
+      desktop: Joi.boolean().optional(),
+    }).optional(),
     supportTicket: Joi.object({
       email: Joi.boolean().optional(),
       sms: Joi.boolean().optional(),
@@ -212,6 +217,11 @@ export const updateAllSettingsSchema = Joi.object({
       desktop: Joi.boolean().optional(),
     }).optional(),
     payoutAlert: Joi.object({
+      email: Joi.boolean().optional(),
+      sms: Joi.boolean().optional(),
+      desktop: Joi.boolean().optional(),
+    }).optional(),
+    subscriptionAlert: Joi.object({
       email: Joi.boolean().optional(),
       sms: Joi.boolean().optional(),
       desktop: Joi.boolean().optional(),

@@ -3,6 +3,7 @@ import { NextFunction, Request, RequestHandler, Response } from "express";
 import { ERR_USER } from "../../constants/error-codes";
 import { confirmWalletFundingSchema, fundWalletSchema, walletTransactionsQuerySchema } from "./DrugstoreWallet.schema";
 import { DrugstoreWalletService } from "./DrugstoreWallet.service";
+import { IdempotencyService } from "../payments/Idempotency.service";
 
 const handleResponse = async (
 	req: Request,
@@ -72,7 +73,9 @@ export const getDrugstoreWallet: RequestHandler = async (req, res, next) =>
  * /api/v1/main/drugstore/wallet/fund:
  *   post:
  *     summary: Initialize a wallet top-up
- *     description: Starts a Paystack transaction for the given amount. Call POST /drugstore/wallet/confirm-funding with the returned reference once the payment completes.
+ *     description: Starts a wallet top-up and returns a Paga Checkout link (authorizationUrl); open it in the in-app browser. Keep the returned reference and call POST /drugstore/wallet/confirm-funding with it when the customer comes back. The wallet is also credited automatically by Paga's notification and a background check, so a closed app does not lose the payment. Send an optional Idempotency-Key header (any unique value, for example a UUID) so a retry does not start a second top-up; the same key with a different body returns 409.
+ *     parameters:
+ *       - { in: header, name: Idempotency-Key, required: false, schema: { type: string }, description: Unique value per top-up attempt }
  *     tags: [Drugstore Wallet]
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
@@ -93,6 +96,8 @@ export const getDrugstoreWallet: RequestHandler = async (req, res, next) =>
  *       400: { description: Validation failed, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Forbidden — caller must be a consumer or doctor, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       409: { description: Idempotency-Key was reused with a different request, or another request with this key is still running, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       503: { description: Payments are temporarily unavailable; the top-up was not started, safe to retry, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const fundDrugstoreWallet: RequestHandler = async (req, res, next) => {
 	const payload = req.context.validateSchema(fundWalletSchema, req.body, next);
@@ -114,7 +119,10 @@ export const fundDrugstoreWallet: RequestHandler = async (req, res, next) => {
 		req,
 		res,
 		next,
-		DrugstoreWalletService.initiateFunding(req.context.user.id, payload.amountNgn, email),
+		// With an Idempotency-Key header, a retry (double tap, network drop) returns the first result instead of starting a second top-up
+		IdempotencyService.runApi(`exp:${req.context.user.id}:wallet-fund`, req.get("Idempotency-Key"), req.body, () =>
+			DrugstoreWalletService.initiateFunding(req.context.user.id, payload.amountNgn, email)
+		),
 		"D171"
 	);
 };
@@ -124,7 +132,7 @@ export const fundDrugstoreWallet: RequestHandler = async (req, res, next) => {
  * /api/v1/main/drugstore/wallet/confirm-funding:
  *   post:
  *     summary: Confirm a wallet top-up
- *     description: Verifies the Paystack transaction and credits the wallet. Idempotent — confirming the same reference twice returns the already-credited balance rather than double-crediting.
+ *     description: Asks the payment provider whether the top-up was paid and credits the wallet once (confirming the same reference any number of times never double-credits). 200 means credited (or already credited). 202 means not confirmed yet; data.status is pending (or expired) and the wallet is credited automatically if the payment arrives; show a processing message and retry in a few seconds. 409 means the amount paid differs from the request; nothing is credited. 503 means payments are temporarily unavailable; safe to retry.
  *     tags: [Drugstore Wallet]
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
@@ -133,6 +141,23 @@ export const fundDrugstoreWallet: RequestHandler = async (req, res, next) => {
  *         application/json:
  *           schema: { $ref: '#/components/schemas/ConfirmWalletFundingRequest' }
  *     responses:
+ *       202:
+ *         description: Not confirmed yet. Nothing was credited or failed; data.status is pending or expired. Show a processing message and retry in a few seconds; the wallet is credited automatically if the payment arrives.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message: { type: string }
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     status: { type: string, enum: [pending, expired] }
+ *                     balanceKobo: { type: number }
+ *                     balanceNgn: { type: number }
+ *                     currency: { type: string }
+ *       409: { description: The amount paid does not match the request; nothing was credited and our team is notified, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       503: { description: Payments are temporarily unavailable; safe to retry, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       200:
  *         description: Wallet funded successfully (or already confirmed)
  *         content:

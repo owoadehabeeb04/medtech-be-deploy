@@ -1,0 +1,222 @@
+import crypto from "crypto";
+import { Op, Transaction } from "sequelize";
+import { PagaError, buildCheckoutLink, verifyCheckoutPayment } from "@medtech/utils";
+import { applicationConfig } from "../../config";
+import { ApiResponse } from "../../utils/common.dto";
+import { DrugstoreWallet } from "../drugstore/DrugstoreWallet.model";
+import { DrugstoreWalletTransaction } from "../drugstore/DrugstoreWalletTransaction.model";
+import { getPagaCheckoutConfig, PagaNotConfiguredError } from "../../service/Payments/PagaClients";
+import { DrugstorePayment, PaymentPurpose } from "./DrugstorePayment.model";
+import { UnmatchedPayment } from "./UnmatchedPayment.model";
+
+export const PAGA_PROVIDER = "paga";
+export const PAGA_WEBHOOK_PATH = "/api/v1/main/payments/paga/webhook";
+
+/** Paga could not be reached or refused us. Never means "the payment failed": callers keep the payment pending. */
+export class PaymentUnavailableError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = "PaymentUnavailableError";
+	}
+}
+
+export const UNAVAILABLE_MESSAGE = "Payments are temporarily unavailable. Please try again shortly.";
+
+export type CheckResult = { state: "paid"; paidKobo: number } | { state: "waiting" } | { state: "mismatch"; paidKobo: number };
+
+export type SettleResult =
+	| { outcome: "unknown" }
+	| { outcome: "already"; payment: DrugstorePayment }
+	| { outcome: "mismatch"; payment: DrugstorePayment }
+	| { outcome: "credited"; payment: DrugstorePayment; wallet: DrugstoreWallet; late: boolean };
+
+const referenceFor = (purpose: PaymentPurpose) => `${purpose === "order" ? "EXP-OD-" : "EXP-WF-"}${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
+
+export class DrugstorePaymentService {
+	/**
+	 * Start a wallet top-up on Paga. The pending payment is saved BEFORE the link exists, so a payment can never be made
+	 * that we have no record of. Configuration is checked first so a misconfigured server does not leave junk rows behind.
+	 */
+	static async startWalletFunding(userId: number, amountNgn: number, email: string): Promise<ApiResponse> {
+		let config;
+		try {
+			config = getPagaCheckoutConfig();
+		} catch (error) {
+			console.error("[Payments]", (error as Error).message);
+			return { status: false, code: 503, message: UNAVAILABLE_MESSAGE };
+		}
+
+		const { payments } = applicationConfig;
+		const amountKobo = Math.round(amountNgn * 100);
+		const expiresAt = new Date(Date.now() + payments!.pendingExpiryMinutes * 60 * 1000);
+
+		const payment = await DrugstorePayment.create({
+			reference: referenceFor("wallet_funding"),
+			purpose: "wallet_funding",
+			userId,
+			orderId: null,
+			provider: PAGA_PROVIDER,
+			amountKobo,
+			status: "pending",
+			late: false,
+			expiresAt,
+			metadata: { type: "wallet_funding" },
+		});
+
+		const authorizationUrl = buildCheckoutLink(config, {
+			amountKobo,
+			email,
+			paymentReference: payment.reference,
+			chargeUrl: payments!.returnUrl,
+			callbackUrl: payments!.publicBaseUrl + PAGA_WEBHOOK_PATH,
+		});
+
+		return {
+			status: true,
+			code: 200,
+			message: "Wallet funding initialized successfully",
+			data: {
+				reference: payment.reference,
+				authorizationUrl,
+				accessCode: null as string | null,
+				amount: amountNgn,
+				currency: "NGN",
+				provider: PAGA_PROVIDER,
+				expiresAt: expiresAt.toISOString(),
+			},
+		};
+	}
+
+	/**
+	 * Ask Paga whether this payment was really paid. Runs OUTSIDE any database lock (it is a network call).
+	 * "waiting" covers pending AND "unknown to Paga": never a failure. A paid amount that differs from the expected one is
+	 * recorded for review and never applied. Throws PaymentUnavailableError if Paga cannot be asked.
+	 */
+	static async check(payment: DrugstorePayment): Promise<CheckResult> {
+		let verification;
+		try {
+			verification = await verifyCheckoutPayment(getPagaCheckoutConfig(), { paymentReference: payment.reference, amountKobo: payment.amountKobo });
+		} catch (error) {
+			if (error instanceof PagaNotConfiguredError || error instanceof PagaError) {
+				console.error("[Payments] Paga verify unavailable:", (error as Error).message);
+				throw new PaymentUnavailableError((error as Error).message);
+			}
+			throw error;
+		}
+
+		if (verification.status !== "success") return { state: "waiting" };
+
+		if (verification.paidAmountKobo !== null && verification.paidAmountKobo !== payment.amountKobo) {
+			await this.recordUnmatched(payment.reference, verification.paidAmountKobo, "amount_mismatch", {
+				expectedKobo: payment.amountKobo,
+				paidKobo: verification.paidAmountKobo,
+				source: "verify",
+			});
+			return { state: "mismatch", paidKobo: verification.paidAmountKobo };
+		}
+		return { state: "paid", paidKobo: payment.amountKobo };
+	}
+
+	/**
+	 * THE settlement function: confirm, webhook and sweeper all call it, and nothing else may credit money.
+	 *
+	 * Lock order everywhere is: payment row -> (order row) -> wallet row. In ONE database transaction it locks the payment row,
+	 * re-reads its status inside the lock, and applies the money only on the first success (a success is terminal). The wallet
+	 * transaction's reference is unique, so even a bug here could not credit the same payment twice: the database refuses.
+	 */
+	static async settle(reference: string, options: { source: "confirm" | "webhook" | "sweeper"; paidKobo: number }): Promise<SettleResult> {
+		const sequelize = DrugstorePayment.sequelize;
+		if (!sequelize) throw new Error("Database not initialized");
+
+		const result = await sequelize.transaction(async (t): Promise<SettleResult> => {
+			const payment = await DrugstorePayment.findOne({ where: { reference }, transaction: t, lock: true });
+			if (!payment) return { outcome: "unknown" };
+			if (payment.status === "success") return { outcome: "already", payment };
+
+			if (options.paidKobo !== payment.amountKobo) return { outcome: "mismatch", payment };
+
+			// Money arriving after we gave up (expired / cancelled) is still applied, and flagged as late
+			const late = payment.status !== "pending";
+
+			if (payment.purpose === "wallet_funding") {
+				const wallet = await this.lockWallet(payment.userId, t);
+
+				// Defence in depth: if this reference was already credited, repair the payment row and do not credit again
+				const existing = await DrugstoreWalletTransaction.findOne({ where: { reference: payment.reference }, transaction: t });
+				if (existing) {
+					await payment.update(
+						{ status: "success", appliedAs: "wallet_credit", late, settledAt: new Date(), paidAmountKobo: options.paidKobo, settledBy: options.source },
+						{ transaction: t }
+					);
+					return { outcome: "already", payment };
+				}
+
+				const newBalance = wallet.balance + payment.amountKobo;
+				await wallet.update({ balance: newBalance }, { transaction: t });
+				await DrugstoreWalletTransaction.create(
+					{
+						walletId: wallet.id,
+						type: "credit",
+						amount: payment.amountKobo,
+						balanceAfter: newBalance,
+						reference: payment.reference,
+						description: late ? "Wallet top-up via Paga (payment received late)" : "Wallet top-up via Paga",
+						orderId: null,
+					},
+					{ transaction: t }
+				);
+				await payment.update(
+					{ status: "success", appliedAs: "wallet_credit", late, settledAt: new Date(), paidAmountKobo: options.paidKobo, settledBy: options.source },
+					{ transaction: t }
+				);
+				return { outcome: "credited", payment, wallet, late };
+			}
+
+			// Order payments are added in the next step; until then an order payment can never be applied here.
+			throw new Error(`Payment purpose "${payment.purpose}" cannot be settled yet`);
+		});
+
+		if (result.outcome === "mismatch") {
+			await this.recordUnmatched(reference, options.paidKobo, "amount_mismatch", { expectedKobo: result.payment.amountKobo, paidKobo: options.paidKobo, source: options.source });
+		}
+		return result;
+	}
+
+	/**
+	 * The wallet row, locked for this transaction. Creating a missing wallet is race-safe: two requests creating it at once both end up
+	 * with the same row (the loser's insert fails inside a savepoint, so it does not poison the outer transaction).
+	 */
+	static async lockWallet(userId: number, t: Transaction): Promise<DrugstoreWallet> {
+		const sequelize = DrugstoreWallet.sequelize!;
+		let wallet = await DrugstoreWallet.findOne({ where: { userId }, transaction: t, lock: true });
+		if (wallet) return wallet;
+
+		try {
+			await sequelize.transaction({ transaction: t }, async (savepoint) => {
+				await DrugstoreWallet.create({ userId, balance: 0, currency: "NGN" }, { transaction: savepoint });
+			});
+		} catch (error: any) {
+			if (error?.name !== "SequelizeUniqueConstraintError") throw error;
+		}
+
+		wallet = await DrugstoreWallet.findOne({ where: { userId }, transaction: t, lock: true });
+		if (!wallet) throw new Error("Wallet could not be created");
+		return wallet;
+	}
+
+	/** Keep a record of money we could not apply, so it is never silently lost. Recorded once per reference and reason. */
+	static async recordUnmatched(reference: string | null, amountKobo: number | null, reason: string, payload: Record<string, unknown>): Promise<void> {
+		if (reference) {
+			const existing = await UnmatchedPayment.findOne({ where: { provider: PAGA_PROVIDER, reference, reason } });
+			if (existing) return;
+		}
+		await UnmatchedPayment.create({ provider: PAGA_PROVIDER, reference, amountKobo, reason, payload });
+		console.error(`[Payments] Unmatched Paga payment (${reason}) reference=${reference} amountKobo=${amountKobo}`);
+	}
+
+	/** Give up waiting for a payment. Only a payment that is still pending can expire (decided by the database, in one statement). */
+	static async expire(payment: DrugstorePayment): Promise<boolean> {
+		const [changed] = await DrugstorePayment.update({ status: "expired" }, { where: { id: payment.id, status: "pending", expiresAt: { [Op.lt]: new Date() } } });
+		return changed > 0;
+	}
+}

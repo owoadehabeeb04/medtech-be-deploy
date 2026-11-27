@@ -62,9 +62,17 @@ export class PagaBusinessClient {
     if (response.status >= 500) {
       throw new PagaError("Paga Business API error (" + response.status + ")", { kind: "network", httpStatus: response.status, outcomeUnknown: true });
     }
+    // 401/403 is a definite refusal. The sandbox answers {"error":"Invalid login. This device fails secondary credential check..."}
+    // when the calling IP is not whitelisted for this channel, so say that instead of failing later on a missing responseCode.
+    if (response.status === 401 || response.status === 403) {
+      const reason = response.body && typeof response.body === "object" ? String((response.body as any).error || (response.body as any).errorMessage || (response.body as any).message || "") : "";
+      const ipHint = /secondary credential|whitelist/i.test(reason) ? " (the server's IP is not whitelisted for this Paga channel)" : "";
+      throw new PagaError("Paga refused the request (" + response.status + "): " + (reason || "unauthorised") + ipHint, { kind: "api", httpStatus: response.status, outcomeUnknown: false });
+    }
     if (!response.body || typeof response.body !== "object") {
       throw new PagaError("Unreadable response from Paga", { kind: "invalid_response", httpStatus: response.status, outcomeUnknown: true });
     }
+    // Paga's own 400 "Invalid request hash..." answer has errorMessage/responseCode but is a refusal too
     return response.body;
   }
 
@@ -112,8 +120,8 @@ export class PagaBusinessClient {
       outcome: classifyBusinessCode(body.responseCode),
       referenceNumber: body.referenceNumber as string,
       accountHolderName: (body.destinationAccountHolderNameAtBank as string) || null,
-      feeKobo: safeNairaToKobo(body.Fee),
-      vatKobo: safeNairaToKobo(body.vat),
+      feeKobo: safeNairaToKobo(body.fee ?? body.Fee),
+      vatKobo: safeNairaToKobo(body.vat ?? body.Vat),
       message: body.message as string,
     };
   }
@@ -159,8 +167,8 @@ export class PagaBusinessClient {
       referenceNumber: body.referenceNumber as string,
       transactionId: (body.transactionId as string) || null,
       sessionId: (body.sessionId as string) || null,
-      feeKobo: safeNairaToKobo(body.Fee),
-      vatKobo: safeNairaToKobo(body.vat),
+      feeKobo: safeNairaToKobo(body.fee ?? body.Fee),
+      vatKobo: safeNairaToKobo(body.vat ?? body.Vat),
       accountHolderName: (body.destinationAccountHolderNameAtBank as string) || null,
       message: (body.message || body.Message) as string,
     };
@@ -169,8 +177,11 @@ export class PagaBusinessClient {
   /** The business's own Paga balance, in kobo: payouts are paid from availableBalance. */
   async accountBalance(referenceNumber: string) {
     const body = await this.call("accountBalance", { referenceNumber }, [referenceNumber]);
-    // The sandbox answers an empty (zero) balance with responseCode -1 and a Java error text; that is not a balance.
-    if (Number(body.responseCode) !== 0) {
+    // The real sandbox answers this call with responseCode -1 and the Java error text "begin 0, end 2, length 0" even when the
+    // balances are correct (seen with an empty wallet AND with a funded one). That one known answer is accepted when both balances
+    // parse; any other non-zero code is a real error.
+    const knownQuirk = Number(body.responseCode) === -1 && /begin 0, end 2, length 0/.test(String(body.message || ""));
+    if (Number(body.responseCode) !== 0 && !knownQuirk) {
       throw new PagaError("Paga could not return the balance: " + (body.message || "responseCode " + body.responseCode), { kind: "api", code: Number(body.responseCode), outcomeUnknown: false });
     }
     const total = safeNairaToKobo(body.totalBalance);

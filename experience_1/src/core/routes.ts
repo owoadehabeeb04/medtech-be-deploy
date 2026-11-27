@@ -21,6 +21,7 @@ import doctorRatesRouter from "../modules/doctor_rates/DoctorRates.route";
 import doctorHealthPackageRouter from "../modules/doctor_health_packages/DoctorHealthPackage.route";
 import doctorReviewRouter from "../modules/doctor_reviews/DoctorReview.route";
 import drugstoreRouter from "../modules/drugstore/Drugstore.route";
+import paymentsRouter from "../modules/payments/Payments.route";
 
 export default function (app: Application) {
 	app.use(cors());
@@ -53,6 +54,7 @@ export default function (app: Application) {
 		router.use("/doctor", doctorHealthPackageRouter);
 		router.use("/doctor", doctorReviewRouter);
 		router.use("/drugstore", drugstoreRouter);
+		router.use("/payments", paymentsRouter);
 	});
 
 	app.use(root.export());

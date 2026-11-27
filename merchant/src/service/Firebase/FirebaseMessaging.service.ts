@@ -22,7 +22,8 @@ export type MerchantPushEvent =
   | "orderPlaced"
   | "walletFunded"
   | "offlineSaleRecorded"
-  | "payoutAlert";
+  | "payoutAlert"
+  | "subscriptionAlert";
 
 type PushData = Record<string, string | number | boolean | null | undefined>;
 

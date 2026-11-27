@@ -11,7 +11,7 @@ export const fundWalletSchema = Joi.object({
       "number.min": "Minimum funding amount is ₦100",
       "any.required": "Amount is required. Enter how much you'd like to add to your wallet.",
     }),
-  // Where to send the merchant after paying (must be on an allowed origin; defaults to the merchant app's /callback page)
+  // Where to send the merchant after paying (must be on an allowed origin; defaults to the merchant app's /wallet page)
   returnUrl: Joi.string().uri().optional(),
 });
 

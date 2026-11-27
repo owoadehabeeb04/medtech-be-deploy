@@ -8,6 +8,8 @@ import { Wallet } from "../wallet/Wallet.model";
 import { WalletService } from "../wallet/Wallet.service";
 import { Merchant } from "../merchant/Merchant.model";
 import { PaystackService } from "../../service/Paystack/Paystack.service";
+import { SubscriptionBilling } from "./SubscriptionBilling.service";
+import { SubscriptionMandateService, describeMandate } from "./SubscriptionMandate.service";
 import { applicationConfig } from "../../config";
 import {
   PlanTier,
@@ -123,6 +125,9 @@ export class SubscriptionService {
       currentPeriodEnd: subscription.currentPeriodEnd,
       autoRenew: subscription.autoRenew,
       cancelledAt: subscription.cancelledAt,
+      // While past_due the plan stays until this moment, then the merchant moves to Free
+      graceEndsAt: subscription.graceEndsAt,
+      autoRenewal: describeMandate(await SubscriptionMandateService.liveMandate(subscription.id)),
       scheduledChange: scheduledChange
         ? {
             id: scheduledChange.id,
@@ -148,6 +153,13 @@ export class SubscriptionService {
     paymentMethod: string,
     requestedReturnUrl?: string
   ) {
+    // Paga (default): wallet payments and Checkout payments go through the billing service. The code below is the
+    // Paystack emergency fallback, used only when PAYMENT_PROVIDER_SUBSCRIPTIONS=paystack.
+    if (applicationConfig.subscriptions.provider !== "paystack") {
+      if (paymentMethod === PaymentMethod.WALLET) return SubscriptionBilling.payFromWallet(merchantId, planId, "subscribe");
+      return SubscriptionBilling.startCheckout(merchantId, planId, paymentMethod, "subscribe", requestedReturnUrl);
+    }
+
     const merchant = await Merchant.findByPk(merchantId);
     if (!merchant) {
       throw new HttpException(404, "Merchant account not found.");
@@ -235,6 +247,11 @@ export class SubscriptionService {
    * Confirm payment after Paystack redirect/callback
    */
   static async confirmPayment(merchantId: string, reference: string) {
+    // Paga payments (MER-SUB-… checkout, MER-REN-… automatic renewal) are confirmed by the billing service
+    if (reference.startsWith("MER-")) {
+      return SubscriptionBilling.confirm(merchantId, reference);
+    }
+
     const transaction = await Transaction.findOne({
       where: { paystackReference: reference, merchantId },
     });
@@ -308,6 +325,12 @@ export class SubscriptionService {
     paymentMethod: string,
     requestedReturnUrl?: string
   ) {
+    // Paga (default): the price difference for the remaining days, renewal date unchanged. The code below is the Paystack fallback.
+    if (applicationConfig.subscriptions.provider !== "paystack") {
+      if (paymentMethod === PaymentMethod.WALLET) return SubscriptionBilling.payFromWallet(merchantId, planId, "upgrade");
+      return SubscriptionBilling.startCheckout(merchantId, planId, paymentMethod, "upgrade", requestedReturnUrl);
+    }
+
     const subscription = await Subscription.findOne({
       where: { merchantId },
       include: [{ model: Plan, as: "plan" }],
@@ -479,6 +502,12 @@ export class SubscriptionService {
 
     await change.update({ status: ScheduledChangeStatus.CANCELLED });
 
+    // Undoing a cancellation (the pending change was the move to Free): the subscription is live again
+    const subscription = await Subscription.findOne({ where: { merchantId } });
+    if (subscription && subscription.status === SubscriptionStatus.CANCELLED) {
+      await subscription.update({ status: SubscriptionStatus.ACTIVE, cancelledAt: null, autoRenew: true });
+    }
+
     return {
       message: "Your scheduled plan change has been cancelled. Your current plan will continue as normal.",
     };
@@ -533,7 +562,12 @@ export class SubscriptionService {
       autoRenew: false,
     });
 
-    // Disable Paystack subscription if exists
+    // Stop charging the merchant's bank account (our record is closed first; Paga is told right after and retried if needed)
+    await SubscriptionMandateService.disableForSubscription(subscription.id).catch((error) =>
+      console.error("[Subscription] mandate disable will be retried:", (error as Error).message)
+    );
+
+    // Disable Paystack subscription if exists (old subscribers)
     if (subscription.paystackSubscriptionCode && subscription.paystackEmailToken) {
       try {
         await PaystackService.disableSubscription(
@@ -570,6 +604,17 @@ export class SubscriptionService {
 
     await subscription.update({ autoRenew });
 
+    // Switching renewal off also stops the bank Direct Debit
+    let needsMandateSetup = false;
+    if (!autoRenew) {
+      await SubscriptionMandateService.disableForSubscription(subscription.id).catch((error) =>
+        console.error("[Subscription] mandate disable will be retried:", (error as Error).message)
+      );
+    } else if (applicationConfig.subscriptions.provider !== "paystack") {
+      const live = await SubscriptionMandateService.liveMandate(subscription.id);
+      needsMandateSetup = !live;
+    }
+
     // Sync with Paystack
     if (subscription.paystackSubscriptionCode && subscription.paystackEmailToken) {
       try {
@@ -591,9 +636,12 @@ export class SubscriptionService {
 
     return {
       message: autoRenew
-        ? "Auto-renewal has been enabled. Your plan will renew automatically at the end of each billing period."
+        ? needsMandateSetup
+          ? "Auto-renewal is on, but no bank account is connected yet. Connect one under Subscription > Automatic renewal, otherwise you will be asked to pay each renewal in the app."
+          : "Auto-renewal has been enabled. Your plan will renew automatically at the end of each billing period."
         : "Auto-renewal has been disabled. Your plan will expire at the end of the current billing period.",
       autoRenew,
+      needsMandateSetup,
     };
   }
 
@@ -622,45 +670,6 @@ export class SubscriptionService {
         break;
       default:
         break;
-    }
-  }
-
-  /**
-   * Apply scheduled plan changes whose date has arrived
-   */
-  static async applyScheduledChanges() {
-    const now = new Date();
-    const pendingChanges = await ScheduledPlanChange.findAll({
-      where: {
-        status: ScheduledChangeStatus.PENDING,
-        scheduledDate: { [Op.lte]: now },
-      },
-    });
-
-    for (const change of pendingChanges) {
-      const subscription = await Subscription.findOne({
-        where: { merchantId: change.merchantId },
-      });
-      if (!subscription) continue;
-
-      const toPlan = await Plan.findByPk(change.toPlanId);
-      if (!toPlan) continue;
-
-      // If downgrading to Free, clear period
-      const isFree = toPlan.name === PlanTier.FREE;
-
-      await subscription.update({
-        planId: change.toPlanId,
-        status: SubscriptionStatus.ACTIVE,
-        currentPeriodStart: isFree ? null : new Date(),
-        currentPeriodEnd: isFree ? null : (() => { const d = new Date(); d.setDate(d.getDate() + 30); return d; })(),
-        cancelledAt: null,
-      });
-
-      await change.update({
-        status: ScheduledChangeStatus.APPLIED,
-        appliedAt: new Date(),
-      });
     }
   }
 

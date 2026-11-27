@@ -25,11 +25,13 @@ export default async (req: Request, res: Response, next: NextFunction) => {
       value.reference
     );
 
-    res.status(200);
+    // 202: not paid (yet), still possible. 200: confirmed.
+    const pending = Boolean((result as any).pending);
+    res.status(pending ? 202 : 200);
     res.response = {
       message: result.message,
-      statusCode: 200,
-      data: result.subscription,
+      statusCode: pending ? 202 : 200,
+      data: pending ? { status: "pending", subscription: result.subscription } : result.subscription,
     };
     return next();
   } catch (error) {
@@ -41,7 +43,7 @@ export default async (req: Request, res: Response, next: NextFunction) => {
  * /api/v1/merchant/subscriptions/confirm-payment:
  *   post:
  *     summary: "Confirm payment"
- *     description: "Confirm payment for the merchant API."
+ *     description: "What the /callback page calls after the merchant returns from paying. For Paga payments (references starting MER-SUB- for a card or bank-transfer payment, MER-REN- for an automatic renewal) the backend asks Paga itself and answers: 200 confirmed (the plan is active, or the money was added to the wallet if the subscription had already changed), 202 not confirmed yet (nothing is lost; the plan updates automatically when Paga confirms, even if the page is closed), 409 the amount paid differs (not applied; the team is alerted), 404 unknown reference or another merchant's. Safe to call repeatedly and from several places at once."
  *     operationId: "merchant_post_api_v1_merchant_subscriptions_confirm_payment"
  *     tags: ["Subscriptions"]
  *     security: [{ bearerAuth: [] }]
@@ -62,6 +64,12 @@ export default async (req: Request, res: Response, next: NextFunction) => {
  *         description: "Invalid request or validation failed"
  *       401:
  *         description: "Authentication required"
+ *       202:
+ *         description: "Not confirmed yet. data.status is pending; poll again every few seconds. Nothing is lost."
+ *       404:
+ *         description: "Unknown payment reference, or it belongs to another merchant"
  *       409:
- *         description: "Business rule conflict"
+ *         description: "The amount paid differs from the amount requested. Not applied; the team is alerted."
+ *       503:
+ *         description: "Payments are temporarily unavailable. Safe to retry."
  */

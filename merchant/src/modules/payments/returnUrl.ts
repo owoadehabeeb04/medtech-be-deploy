@@ -7,9 +7,10 @@ import { applicationConfig } from "../../config";
  * so we add none of our own: the page reads `charge_reference` and must call our confirm endpoint with it.
  * Never trust the redirect for the outcome.
  *
- * A caller may suggest a URL, but only on an origin we have allowed; otherwise we use the merchant web app's /callback page.
+ * A caller may suggest a URL, but only on an origin we have allowed; otherwise we use `defaultPath` on the merchant web app
+ * (/callback unless the caller says otherwise; wallet funding returns to /wallet).
  */
-export const resolveChargeUrl = (requestedReturnUrl?: string): string => {
+export const resolveChargeUrl = (requestedReturnUrl?: string, defaultPath: string = "/callback"): string => {
   const candidate = (requestedReturnUrl || "").trim();
   let url: URL;
 
@@ -24,7 +25,7 @@ export const resolveChargeUrl = (requestedReturnUrl?: string): string => {
       throw new HttpException(400, "Payment return URL origin is not allowed.");
     }
   } else {
-    url = new URL("/callback", applicationConfig.team.merchantAppUrl);
+    url = new URL(defaultPath, applicationConfig.team.merchantAppUrl);
   }
 
   return url.toString();

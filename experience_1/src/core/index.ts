@@ -1,4 +1,5 @@
 import express from "express";
+import { scheduleSweeper } from "../modules/payments/PaymentSweeper";
 import { Application } from "express";
 import { bootstrapRequestContext } from "./context";
 import routes from "./routes";
@@ -109,5 +110,7 @@ export const startServer = async (): Promise<void> => {
 	process.once("SIGTERM", () => void shutdown());
 	process.once("SIGINT", () => void shutdown());
 	console.log(`Server started on ${serverPort}`);
+	// Checks pending Paga payments whose webhook never arrived
+	scheduleSweeper(requestContext.sequelize);
 	process.send?.({ type: "ready" });
 };

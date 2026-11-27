@@ -21,6 +21,7 @@ import teamRouter from "../modules/team/Team.route";
 import meRouter from "../modules/team/Me.route";
 import walletRouter from "../modules/wallet/Wallet.route";
 import PagaWebhookController from "../modules/payments/PagaWebhook.controller";
+import PagaCollectWebhookController from "../modules/payments/PagaCollectWebhook.controller";
 import PagaPayoutWebhookController from "../modules/payments/PagaPayoutWebhook.controller";
 import { authMiddleware } from "../middlewares/Auth.Middleware";
 import { ownerOnly } from "../middlewares/permission.middleware";
@@ -77,6 +78,7 @@ export default function (app: Application) {
 	// Public: Paga calls this after a Checkout payment (authenticated by its hash, not a login)
 	apiRouter.post("/payments/paga/webhook", PagaWebhookController);
 	apiRouter.post("/payments/paga/payout-webhook", PagaPayoutWebhookController);
+	apiRouter.post("/payments/paga/collect-webhook", PagaCollectWebhookController);
 	apiRouter.use("/wallet", authMiddleware, walletRouter);
 	apiRouter.use("/reviews", authMiddleware, reviewRouter);
 	apiRouter.use("/team", authMiddleware, teamRouter);

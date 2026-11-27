@@ -9,6 +9,7 @@ import handleApplicationResponses from "./responseContext";
 import { publicRateLimiter } from "../middlewares/rate-limit.middleware";
 import { scheduleBankCodeMigration } from "../service/Payments/BankCodeMigration";
 import { scheduleSweeper } from "../modules/payments/PaymentSweeper";
+import { scheduleRenewalJob } from "../modules/subscriptions/SubscriptionRenewal.job";
 
 const timezone = applicationConfig.timezone;
 process.env.TZ = timezone;
@@ -86,5 +87,6 @@ export const startServer = async (): Promise<void> => {
 	scheduleBankCodeMigration(requestContext.sequelize);
 	// Checks pending Paga payments whose webhook never arrived
 	scheduleSweeper(requestContext.sequelize);
+	scheduleRenewalJob(requestContext.sequelize);
 	process.send?.({ type: "ready" });
 };

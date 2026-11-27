@@ -317,7 +317,7 @@ const options: swaggerJsdoc.Options = {
           properties: {
             planId: { type: "string", format: "uuid", example: "3f1b1c9a-6e8b-4b7e-9b1a-1234567890ab" },
             paymentMethod: { type: "string", enum: ["wallet", "card", "bank_transfer"], example: "card" },
-            returnUrl: { type: "string", format: "uri", description: "Required for card and bank_transfer payments.", example: "https://app.example.com/subscription/callback" },
+            returnUrl: { type: "string", format: "uri", description: "Optional. Where Paga sends the merchant after paying; its origin must be on the allowed list. Defaults to {MERCHANT_APP_URL}/callback. Paga adds charge_reference, status_message and status_code; the page must send charge_reference to POST /subscriptions/confirm-payment.", example: "https://app.example.com/callback" },
           },
         },
         UpgradePlanRequest: {
@@ -326,7 +326,7 @@ const options: swaggerJsdoc.Options = {
           properties: {
             planId: { type: "string", format: "uuid" },
             paymentMethod: { type: "string", enum: ["wallet", "card", "bank_transfer"] },
-            returnUrl: { type: "string", format: "uri", description: "Required for card and bank_transfer payments." },
+            returnUrl: { type: "string", format: "uri", description: "Optional. See SubscribeRequest.returnUrl." },
           },
         },
         DowngradePlanRequest: {
@@ -342,14 +342,14 @@ const options: swaggerJsdoc.Options = {
         ConfirmPaymentRequest: {
           type: "object",
           required: ["reference"],
-          properties: { reference: { type: "string", example: "sub_123456789" } },
+          properties: { reference: { type: "string", example: "MER-SUB-3f9a1c0b7d2e4a65b8c1", description: "charge_reference from the return URL (MER-SUB-… for a card or bank-transfer payment, MER-REN-… for an automatic renewal)." } },
         },
         FundWalletRequest: {
           type: "object",
           required: ["amount"],
           properties: {
             amount: { type: "integer", minimum: 100, description: "Amount in Naira.", example: 5000 },
-            returnUrl: { type: "string", format: "uri", description: "Optional. Where to send the merchant after paying; its origin must be on the allowed list. Defaults to {MERCHANT_APP_URL}/callback. Paga adds charge_reference, status_message and status_code to it when it sends the customer back; the page must use charge_reference as the funding reference." },
+            returnUrl: { type: "string", format: "uri", description: "Optional. Where to send the merchant after paying; its origin must be on the allowed list. Defaults to {MERCHANT_APP_URL}/wallet. Paga adds charge_reference, status_message and status_code to it when it sends the customer back; the page must use charge_reference as the funding reference." },
           },
         },
         ConfirmFundingRequest: {
@@ -547,6 +547,7 @@ const options: swaggerJsdoc.Options = {
                 offlineSaleRecorded: { allOf: [{ $ref: "#/components/schemas/NotificationChannelPreferenceRequest" }], description: "A new offline/in-store sale is recorded." },
                 lowStock: { $ref: "#/components/schemas/NotificationChannelPreferenceRequest" },
                 payoutAlert: { allOf: [{ $ref: "#/components/schemas/NotificationChannelPreferenceRequest" }], description: "A withdrawal completed, or failed and was refunded to the wallet." },
+                subscriptionAlert: { allOf: [{ $ref: "#/components/schemas/NotificationChannelPreferenceRequest" }], description: "Subscription renewed or upgraded, renewal due soon, payment failed (with the grace deadline), plan ended, and automatic renewal approved or rejected by the bank. Owner only. Default: email and desktop on." },
                 supportTicket: { $ref: "#/components/schemas/NotificationChannelPreferenceRequest" },
               },
             },
@@ -1897,11 +1898,25 @@ const options: swaggerJsdoc.Options = {
                 features: { type: "array", items: { type: "string" } },
               },
             },
-            status: { type: "string", enum: ["active", "cancelled", "past_due"] },
+            status: { type: "string", enum: ["active", "cancelled", "past_due"], description: "past_due: the paid period ended unpaid; the plan stays until graceEndsAt." },
             currentPeriodStart: { type: "string", format: "date-time", nullable: true },
             currentPeriodEnd: { type: "string", format: "date-time", nullable: true },
             autoRenew: { type: "boolean" },
             cancelledAt: { type: "string", format: "date-time", nullable: true },
+            graceEndsAt: { type: "string", format: "date-time", nullable: true, description: "Set while status is past_due: the paid period has ended unpaid and the plan stays until this moment, then the merchant moves to Free. Pay with POST /subscriptions/renew before then." },
+            autoRenewal: {
+              type: "object",
+              nullable: true,
+              description: "The bank Direct Debit used for automatic renewal. null if never set up (renewal is then paid with the pay link).",
+              properties: {
+                id: { type: "string", format: "uuid" },
+                status: { type: "string", enum: ["pending", "verified", "approved", "rejected", "disabled", "expired"], description: "Only approved can be charged." },
+                bankName: { type: "string", nullable: true },
+                accountLast4: { type: "string", nullable: true },
+                ceiling: { type: "number", description: "Highest single charge, in kobo." },
+                activation: { type: "object", nullable: true, description: "While pending or verified: what the customer must do (transfer the activation amount from their bank to the account shown).", properties: { amount: { type: "number", nullable: true, description: "kobo" }, amountInNaira: { type: "number", nullable: true }, accountNumber: { type: "string", nullable: true }, bankName: { type: "string", nullable: true }, instructions: { type: "string" } } },
+              },
+            },
             scheduledChange: {
               type: "object",
               nullable: true,
@@ -1936,11 +1951,13 @@ const options: swaggerJsdoc.Options = {
             authorizationUrl: { type: "string", format: "uri" },
             redirectUrl: { type: "string", format: "uri" },
             returnUrl: { type: "string", format: "uri", nullable: true },
-            accessCode: { type: "string" },
-            reference: { type: "string" },
-            amount: { type: "number", description: "In kobo." },
+            accessCode: { type: "string", nullable: true, description: "Always null on Paga." },
+            reference: { type: "string", description: "Keep this: the return page sends it to POST /subscriptions/confirm-payment. Starts with MER-SUB-." },
+            amount: { type: "number", description: "In kobo. Set by the server: the full price on subscribe, only the price difference for the remaining days on an upgrade." },
             amountInNaira: { type: "number" },
-            planName: { type: "string", description: "Present on subscribe. Upgrade returns currentPlan/newPlan instead." },
+            kind: { type: "string", enum: ["subscribe", "upgrade", "renewal"] },
+            provider: { type: "string", example: "paga" },
+            planName: { type: "string", description: "Present on the Paystack fallback only. Paga returns currentPlan/newPlan." },
             currentPlan: { type: "string" },
             newPlan: { type: "string" },
           },
@@ -1959,6 +1976,8 @@ const options: swaggerJsdoc.Options = {
                 currentPeriodEnd: { type: "string", format: "date-time" },
               },
             },
+            amount: { type: "number", description: "In kobo: what was deducted (the price difference on an upgrade)." },
+            amountInNaira: { type: "number" },
             walletBalance: { type: "number", description: "In kobo." },
             walletBalanceInNaira: { type: "number" },
           },
@@ -2037,7 +2056,7 @@ const options: swaggerJsdoc.Options = {
         ToggleAutoRenewResponse: {
           allOf: [
             { $ref: "#/components/schemas/SuccessResponse" },
-            { type: "object", properties: { data: { type: "object", properties: { autoRenew: { type: "boolean" } } } } },
+            { type: "object", properties: { data: { type: "object", properties: { autoRenew: { type: "boolean" }, needsMandateSetup: { type: "boolean", description: "True when renewal is on but no bank account is connected (Direct Debit not set up)." } } } } },
           ],
         },
         ContactSupportResponse: {
@@ -2377,6 +2396,7 @@ const options: swaggerJsdoc.Options = {
             offlineSaleRecorded: { $ref: "#/components/schemas/NotificationChannelPreference" },
             lowStock: { $ref: "#/components/schemas/NotificationChannelPreference" },
             payoutAlert: { $ref: "#/components/schemas/NotificationChannelPreference" },
+            subscriptionAlert: { $ref: "#/components/schemas/NotificationChannelPreference" },
             supportTicket: { $ref: "#/components/schemas/NotificationChannelPreference" },
           },
         },
@@ -2603,7 +2623,7 @@ const options: swaggerJsdoc.Options = {
           required: ["provider", "event", "attempted", "sent", "failed", "invalidTokens"],
           properties: {
             provider: { type: "string", enum: ["firebase"], example: "firebase" },
-            event: { type: "string", enum: ["orderPlaced", "walletFunded", "offlineSaleRecorded", "payoutAlert", "test"], example: "test" },
+            event: { type: "string", enum: ["orderPlaced", "walletFunded", "offlineSaleRecorded", "payoutAlert", "subscriptionAlert", "test"], example: "test" },
             attempted: { type: "integer", minimum: 0, example: 1 },
             sent: { type: "integer", minimum: 0, example: 1 },
             failed: { type: "integer", minimum: 0, example: 0 },
