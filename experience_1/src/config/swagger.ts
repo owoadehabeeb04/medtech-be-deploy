@@ -1195,7 +1195,7 @@ const options: swaggerJsdoc.Options = {
 				},
 				CancelOrderRequest: {
 					type: "object",
-					description: "Only unpaid, unsynced orders can be cancelled. Idempotent — cancelling an already-cancelled order returns 200 rather than erroring.",
+					description: "Cancels an order. An unpaid order is simply cancelled. An order already paid through the app can be cancelled until the pharmacy starts on it: the pharmacy's copy is cancelled and the stock put back, then the FULL amount is refunded to the customer's wallet. 409 or 400 if the pharmacy already started; 503 if the pharmacy cannot be reached (nothing changes, try again). Safe to repeat.",
 					properties: { reason: { type: "string", maxLength: 500 } },
 				},
 				DrugstoreOrderResponse: {
@@ -1210,7 +1210,8 @@ const options: swaggerJsdoc.Options = {
 						statusHistory: { type: "array", items: { type: "object", properties: { status: { type: "string" }, note: { type: "string", nullable: true }, createdAt: { type: "string", format: "date-time" } } } },
 						serviceCharge: { type: "number", description: "Snapshot of the service charge in NGN. Zero for orders created before this fee was introduced." },
 						totalAmount: { type: "number", description: "Subtotal plus VAT, delivery and service charge, minus discount." },
-						paymentStatus: { type: "string", enum: ["pending", "paid", "failed"] },
+						paymentStatus: { type: "string", enum: ["pending", "paid", "failed", "refunded", "partially_refunded"], description: "refunded / partially_refunded: money was returned to the customer's wallet (see refundedAmount and the order status history)." },
+						refundedAmount: { type: "number", description: "Total returned to the customer so far, in naira." },
 						deliveryStatus: { type: "string", enum: ["pending", "picked_up", "in_transit", "delivered", "cancelled"] },
 						createdAt: { type: "string", format: "date-time" },
 					},
@@ -1236,7 +1237,7 @@ const options: swaggerJsdoc.Options = {
 				},
 				InternalOrderStatusSyncRequest: {
 					type: "object",
-					description: "Called only by the merchant service (internalAuth). Exactly one of sourceOrderId/merchantOrderId must be supplied to identify the order, and at least one of deliveryStatus/paymentStatus. Idempotent — resyncing the same status returns 200 without re-applying it. paymentStatus=paid is only accepted for pay_in_store orders (the pharmacy confirming in-person payment) and re-triggers the merchant sync pipeline just like any other paid order.",
+					description: "Called only by the merchant service (internalAuth). Exactly one of sourceOrderId/merchantOrderId must be supplied to identify the order, and at least one of deliveryStatus/paymentStatus. Idempotent — resyncing the same status returns 200 without re-applying it. When the pharmacy cancels an order the customer had paid for (card, bank transfer or wallet), the full amount is refunded to the customer's wallet automatically, once, and recorded in the refund records; a repeated cancel never refunds twice. A cancelled order cannot change status again and a delivered order cannot be cancelled (409). paymentStatus=paid is only accepted for pay_in_store orders (the pharmacy confirming in-person payment) and re-triggers the merchant sync pipeline just like any other paid order.",
 					properties: {
 						sourceOrderId: { type: "string", format: "uuid" },
 						merchantOrderId: { type: "string", format: "uuid" },

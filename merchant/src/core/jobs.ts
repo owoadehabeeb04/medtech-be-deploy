@@ -3,6 +3,7 @@ import { Sequelize } from "sequelize-typescript";
 import { applicationConfig } from "../config";
 import { runSweeperOnce } from "../modules/payments/PaymentSweeper";
 import { runRenewalJobOnce } from "../modules/subscriptions/SubscriptionRenewal.job";
+import { runStatusSyncWithLock } from "../modules/drugstore_orders/DrugstoreOrderStatusSync.job";
 
 let runtime: JobsRuntime | null = null;
 export const getJobsRuntime = (): JobsRuntime | null => runtime;
@@ -36,6 +37,18 @@ export const merchantJobs = (sequelize: Sequelize): JobDefinition[] => {
         if (summary && (summary.reminded || summary.charged || summary.pastDue || summary.expired || summary.renewedByCharge || summary.chargesFailed || summary.errors)) {
           console.log("[Renewal]", summary);
         }
+        return summary ? { ...summary } : { skipped: true };
+      },
+    });
+  }
+
+  if (process.env.DRUGSTORE_STATUS_SYNC_ENABLED !== "false") {
+    jobs.push({
+      name: "order-status-sync",
+      everyMs: (Number(process.env.DRUGSTORE_STATUS_SYNC_INTERVAL_SECONDS) || 60) * 1000,
+      run: async () => {
+        const summary = await runStatusSyncWithLock(sequelize);
+        if (summary && (summary.sent || summary.failed || summary.gaveUp)) console.log("[StatusSync]", summary);
         return summary ? { ...summary } : { skipped: true };
       },
     });

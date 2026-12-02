@@ -699,3 +699,56 @@ export const reflectOrder = async (req: Request, res: Response, next: NextFuncti
     return next(error);
   }
 };
+
+/**
+ * @swagger
+ * /api/v1/merchant/internal/drugstore/orders/cancel:
+ *   post:
+ *     summary: Cancel an order the customer cancelled after paying (internal)
+ *     description: >
+ *       Called only by the customer service (internal signature). Cancels the pharmacy's copy of an order that is still
+ *       pending, puts the stock back and gives the discount use back, in one transaction. Safe to repeat. Never reflected
+ *       here gives found=false (nothing to cancel). Already cancelled gives alreadyCancelled=true. Picked up, in transit
+ *       or delivered gives 409 and nothing changes.
+ *     tags: [Drugstore Internal]
+ *     security: [{ internalAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [sourceOrderId]
+ *             properties:
+ *               sourceOrderId: { type: string, format: uuid }
+ *               reason: { type: string, nullable: true }
+ *     responses:
+ *       200:
+ *         description: Cancelled, already cancelled, or not found here
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message: { type: string }
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     found: { type: boolean }
+ *                     cancelled: { type: boolean }
+ *                     alreadyCancelled: { type: boolean }
+ *                     merchantOrderId: { type: string, nullable: true }
+ *       400: { description: sourceOrderId missing or invalid, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       401: { description: Missing or invalid internal signature, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       409: { description: The pharmacy has already started on the order, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ */
+export const cancelOrderInternal = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await DrugstoreInternalService.cancelOrderForCustomer(req.body);
+    res.status(200);
+    res.response = { statusCode: 200, message: data.found ? "Order cancelled" : "Order not found at the pharmacy", data };
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+};

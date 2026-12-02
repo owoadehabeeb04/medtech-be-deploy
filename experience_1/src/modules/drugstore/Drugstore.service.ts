@@ -27,6 +27,7 @@ import { DrugstorePaystackService } from "./DrugstorePaystack.service";
 import { DrugstoreWalletService } from "./DrugstoreWallet.service";
 import { DrugstoreSavedCardService } from "./DrugstoreSavedCard.service";
 import { DrugstorePayment } from "../payments/DrugstorePayment.model";
+import { DrugstoreRefundService } from "../payments/DrugstoreRefund.service";
 import { DrugstorePaymentService, PaymentUnavailableError, UNAVAILABLE_MESSAGE, referenceFor } from "../payments/DrugstorePayment.service";
 import { User } from "../users/User.model";
 import { applicationConfig } from "../../config";
@@ -185,6 +186,7 @@ export class DrugstoreService {
 	private static categoryPath = "/api/v1/merchant/internal/drugstore/categories";
 	private static discountValidatePath = "/api/v1/merchant/internal/drugstore/discounts/validate";
 	private static reflectOrderPath = "/api/v1/merchant/internal/drugstore/orders/reflect";
+	private static cancelOrderPath = "/api/v1/merchant/internal/drugstore/orders/cancel";
 	private static pharmacyPath = "/api/v1/merchant/internal/drugstore/pharmacies";
 
 	private static async getMerchantProduct(merchantId: string, productId: string): Promise<MerchantProduct> {
@@ -1451,6 +1453,44 @@ export class DrugstoreService {
 		};
 	}
 
+	/**
+	 * The customer cancels an order they have already paid for. Only before the pharmacy has started on it.
+	 * Order of work (each step is safe to repeat, so a failure half way is fixed by pressing cancel again):
+	 *  1. ask the pharmacy to cancel its copy and put the stock back (it says "not found" if it never received the order, which is fine)
+	 *  2. refund the whole amount to the wallet (the single refund function; it also stops a send to the pharmacy that has not happened yet)
+	 * If the pharmacy cannot be reached nothing changes and the customer is told to try again: money is never returned for an order the
+	 * pharmacy might still fill.
+	 */
+	private static async cancelPaidOrder(userId: number, order: DrugstoreOrder, payload: CancelOrderDTO): Promise<ApiResponse> {
+		if (order.deliveryStatus !== "pending") {
+			return { status: false, code: 400, message: "The pharmacy has already started on your order, so it can no longer be cancelled." };
+		}
+
+		try {
+			await DrugstoreMerchantClient.post(this.cancelOrderPath, { sourceOrderId: order.sourceOrderId, reason: payload.reason || "Cancelled by the customer" });
+		} catch (error: any) {
+			if (error?.response?.status === 409) {
+				return { status: false, code: 409, message: "The pharmacy has already started on your order, so it can no longer be cancelled." };
+			}
+			console.error(`[Refund] could not reach the pharmacy to cancel order ${order.id}:`, error?.message || error);
+			return { status: false, code: 503, message: "We couldn't reach the pharmacy to cancel your order. Nothing has changed. Please try again shortly." };
+		}
+
+		const refund = await DrugstoreRefundService.refundOrder({
+			orderId: order.id,
+			reason: "customer_cancelled",
+			note: payload.reason || null,
+			actorType: "customer",
+			actorId: String(userId),
+		});
+		const updated = await DrugstoreOrder.findByPk(order.id);
+		if (refund.outcome === "refunded" || refund.outcome === "already") {
+			return { status: true, code: 200, message: "Order cancelled. The full amount was refunded to your wallet.", data: updated };
+		}
+		if (refund.outcome === "not_refundable") return { status: false, code: 400, message: refund.message };
+		return { status: false, code: 404, message: "Order not found" };
+	}
+
 	static async cancelOrder(userId: number, orderId: string, payload: CancelOrderDTO): Promise<ApiResponse> {
 		const order = await DrugstoreOrder.findOne({ where: { id: orderId, userId } });
 		if (!order) return { status: false, code: 404, message: "Order not found" };
@@ -1462,6 +1502,11 @@ export class DrugstoreService {
 				message: "Order already cancelled",
 				data: order,
 			};
+		}
+
+		// Already paid through the app: cancel at the pharmacy, then give the money back to the wallet
+		if (order.paymentStatus === PAYMENT_PAID && order.paymentMethod !== "pay_in_store") {
+			return this.cancelPaidOrder(userId, order, payload);
 		}
 
 		// Atomic conditional update: re-checks "still pending and unsynced" at write time, not just
@@ -1488,6 +1533,9 @@ export class DrugstoreService {
 			}
 			return { status: false, code: 400, message: "Only unpaid and unsynced orders can be cancelled" };
 		}
+
+		// A payment that is still waiting for this order is closed. If money arrives for it later, settle() returns it to the wallet.
+		await DrugstorePayment.update({ status: "cancelled" }, { where: { orderId: order.id, purpose: "order", status: "pending" } });
 
 		const updated = await DrugstoreOrder.findByPk(orderId);
 		await this.createStatusHistory({
@@ -1558,6 +1606,17 @@ export class DrugstoreService {
 			void this.processPendingSyncEvents();
 		}
 
+		// Only real moves are allowed. A cancelled order never comes back, and a delivered order is never cancelled here
+		// (a delivered order that needs its money back is a support case, not a pharmacy status change).
+		if (deliveryStatus && order.deliveryStatus !== deliveryStatus) {
+			if (order.deliveryStatus === DELIVERY_CANCELLED) {
+				return { status: false, code: 409, message: "This order was cancelled and can no longer change status" };
+			}
+			if (order.deliveryStatus === "delivered" && deliveryStatus === DELIVERY_CANCELLED) {
+				return { status: false, code: 409, message: "A delivered order cannot be cancelled. It needs a support review." };
+			}
+		}
+
 		if (deliveryStatus && order.deliveryStatus !== deliveryStatus) {
 			const previousDelivery = order.deliveryStatus;
 			await order.update({ deliveryStatus });
@@ -1570,13 +1629,31 @@ export class DrugstoreService {
 				actorId: merchantOrderId || null,
 				note: payload.note || null,
 			});
-		} else if (!paymentStatus) {
+		} else if (!paymentStatus && deliveryStatus !== DELIVERY_CANCELLED) {
 			return {
 				status: true,
 				code: 200,
 				message: "Order status already synchronized",
 				data: order,
 			};
+		}
+
+		// The pharmacy cancelled an order the customer had paid for: give the money back, in full, to the wallet. Safe to repeat
+		// (a repeated "cancelled" message after a failed attempt tries again, and an earlier success is simply found).
+		if (deliveryStatus === DELIVERY_CANCELLED && order.paymentMethod !== "pay_in_store") {
+			const fresh = await DrugstoreOrder.findByPk(order.id);
+			if (fresh && (fresh.paymentStatus === PAYMENT_PAID || fresh.paymentStatus === "partially_refunded")) {
+				const refund = await DrugstoreRefundService.refundOrder({
+					orderId: order.id,
+					reason: "merchant_cancelled",
+					note: payload.note || null,
+					actorType: "merchant",
+					actorId: merchantOrderId || null,
+				});
+				if (refund.outcome === "not_refundable") {
+					console.error(`[Refund] order ${order.id} cancelled by the pharmacy but not refunded: ${refund.message}`);
+				}
+			}
 		}
 
 		const result = await DrugstoreOrder.findByPk(order.id);
@@ -1643,6 +1720,18 @@ export class DrugstoreService {
 					merchantSyncLastError: null,
 				});
 
+				// The customer cancelled (and was refunded) while this send was in flight: the pharmacy now holds an order nobody paid
+				// for. Take it back out.
+				const latest = await DrugstoreOrder.findByPk(order.id);
+				if (latest && (latest.paymentStatus === "refunded" || latest.deliveryStatus === DELIVERY_CANCELLED)) {
+					try {
+						await DrugstoreMerchantClient.post(this.cancelOrderPath, { sourceOrderId: order.sourceOrderId, reason: "The order was refunded before the pharmacy received it" });
+					} catch (cancelError: any) {
+						console.error(`[Refund] order ${order.id} was refunded but is still open at the pharmacy:`, cancelError?.message || cancelError);
+						await latest.update({ merchantSyncLastError: "Refunded, but the pharmacy's copy could not be cancelled: " + (cancelError?.message || "unknown error") });
+					}
+				}
+
 				await this.createStatusHistory({
 					orderId: order.id,
 					statusType: "sync",
@@ -1698,23 +1787,26 @@ export class DrugstoreService {
 	private static async handlePermanentSyncFailure(order: DrugstoreOrder, reason: string): Promise<void> {
 		if (order.deliveryStatus === DELIVERY_CANCELLED) return;
 
-		let refundNote = "Manual refund required — this payment method has no automatic refund path yet.";
-		if (order.paymentMethod === "wallet") {
+		// Every order that was paid through the app is refunded to the wallet (instant, recorded in drugstore_refunds). Pay-in-store
+		// orders never moved money through us, so there is nothing to return.
+		let refundNote = "Paid in store: no refund through the app.";
+		if (order.paymentMethod !== "pay_in_store") {
 			try {
-				const { refunded } = await DrugstoreWalletService.refundForFailedOrder(
-					order.userId,
-					Math.round(toNumber(order.totalAmount) * 100),
-					order.id,
-					`refund_${order.paymentReference}`
-				);
-				refundNote = refunded ? "Wallet refunded automatically." : "Wallet refund already recorded for this order.";
+				const refund = await DrugstoreRefundService.refundOrder({ orderId: order.id, reason: "sync_failed", note: reason, actorType: "system" });
+				if (refund.outcome === "refunded") refundNote = `Refunded to the wallet (refund ${refund.refund.id}).`;
+				else if (refund.outcome === "already") refundNote = "Refund already recorded for this order.";
+				else if (refund.outcome === "not_refundable") refundNote = `No refund made: ${refund.message}`;
+				else refundNote = "Order not found for refund.";
 			} catch (refundError: any) {
-				refundNote = `Automatic wallet refund failed: ${refundError?.message || refundError}. Manual refund required.`;
+				refundNote = `Automatic refund failed: ${refundError?.message || refundError}. Manual refund required.`;
 			}
 		}
 
-		const previousDelivery = order.deliveryStatus;
-		await order.update({ deliveryStatus: DELIVERY_CANCELLED, cancelledAt: new Date() });
+		// The refund cancels the order itself; this covers the cases where it did not (pay in store, a refund that failed)
+		const latest = await DrugstoreOrder.findByPk(order.id);
+		if (!latest || latest.deliveryStatus === DELIVERY_CANCELLED) return;
+		const previousDelivery = latest.deliveryStatus;
+		await latest.update({ deliveryStatus: DELIVERY_CANCELLED, cancelledAt: new Date() });
 		await this.createStatusHistory({
 			orderId: order.id,
 			statusType: "delivery",

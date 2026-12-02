@@ -95,8 +95,8 @@ export const listOrdersQuerySchema = Joi.object({
 	page: Joi.number().integer().min(1).default(1),
 	limit: Joi.number().integer().min(1).max(100).default(20),
 	paymentStatus: Joi.alternatives().try(
-		Joi.array().items(Joi.string().valid("pending", "paid", "failed")),
-		Joi.string().valid("pending", "paid", "failed")
+		Joi.array().items(Joi.string().valid("pending", "paid", "failed", "refunded", "partially_refunded")),
+		Joi.string().valid("pending", "paid", "failed", "refunded", "partially_refunded")
 	),
 	deliveryStatus: Joi.alternatives().try(
 		Joi.array().items(Joi.string().valid("pending", "picked_up", "in_transit", "delivered", "cancelled")),

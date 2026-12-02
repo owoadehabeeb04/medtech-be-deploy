@@ -9,6 +9,7 @@ import {
   listCategories,
   listNearbyPharmacies,
   listProducts,
+  cancelOrderInternal,
   reflectOrder,
   validateDiscount,
 } from "./DrugstoreInternal.controller";
@@ -33,5 +34,6 @@ router.get("/pharmacies/:merchantId/reviews", getPharmacyReviews);
 router.post("/pharmacies/:merchantId/reviews", createPharmacyReview);
 router.post("/discounts/validate", validateDiscount);
 router.post("/orders/reflect", reflectOrder);
+router.post("/orders/cancel", cancelOrderInternal);
 
 export default router;

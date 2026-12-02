@@ -1401,7 +1401,7 @@ export const confirmOrderPayment: RequestHandler = async (req, res, next) => {
  *         schema: { type: integer, default: 20 }
  *       - name: paymentStatus
  *         in: query
- *         schema: { type: string, enum: [pending, paid, failed] }
+ *         schema: { type: string, enum: [pending, paid, failed, refunded, partially_refunded] }
  *       - name: deliveryStatus
  *         in: query
  *         schema: { type: string, enum: [pending, picked_up, in_transit, delivered, cancelled] }
@@ -1497,7 +1497,12 @@ export const getOrderById: RequestHandler = async (req, res, next) => {
  * /api/v1/main/drugstore/orders/{orderId}/cancel:
  *   post:
  *     summary: Cancel an order
- *     description: Only unpaid, unsynced orders can be cancelled. Idempotent — cancelling an already-cancelled order returns 200 rather than erroring.
+ *     description: >
+ *       Cancels an order. An unpaid order is simply cancelled. An order already paid through the app (card, bank transfer or wallet) can be
+ *       cancelled until the pharmacy starts on it: the pharmacy's copy is cancelled and the stock put back, then the FULL amount is refunded
+ *       to the customer's wallet (200, message says so). Pay-in-store orders have no refund. If the pharmacy already started (picked up, on
+ *       its way) the answer is 409 or 400 and nothing changes. If the pharmacy cannot be reached the answer is 503 and nothing changes; try
+ *       again. Safe to repeat: cancelling an already-cancelled or already-refunded order returns 200 and never refunds twice.
  *     tags: [Drugstore]
  *     security: [{ bearerAuth: [] }]
  *     parameters:
@@ -1519,10 +1524,12 @@ export const getOrderById: RequestHandler = async (req, res, next) => {
  *               properties:
  *                 message: { type: string, example: "Order cancelled successfully" }
  *                 data: { $ref: '#/components/schemas/DrugstoreOrderResponse' }
- *       400: { description: Only unpaid and unsynced orders can be cancelled, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "The pharmacy already started on the order, or it cannot be cancelled in its current state", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Authentication required, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Forbidden — caller must be a consumer or doctor, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: Order not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       409: { description: The pharmacy already started on the order (nothing changed), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       503: { description: The pharmacy could not be reached (nothing changed; safe to try again), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const cancelOrder: RequestHandler = async (req, res, next) => {
 	const userId = getUserId(req);
@@ -1661,7 +1668,9 @@ export const reviewPrescriptionForMerchant: RequestHandler = async (req, res, ne
  *       of deliveryStatus/paymentStatus. paymentStatus=paid is only accepted for pay_in_store
  *       orders (confirming in-person payment at pickup) and re-triggers the same merchant sync
  *       pipeline every other paid order goes through. Idempotent — resyncing the same status
- *       returns 200 without re-applying it.
+ *       returns 200 without re-applying it. When the pharmacy cancels an order the customer had paid for,
+ *       the full amount is refunded to the customer's wallet automatically (once; repeats never refund twice).
+ *       A cancelled order cannot change status again, and a delivered order cannot be cancelled (409).
  *     tags: [Drugstore Internal]
  *     security: [{ internalAuth: [] }]
  *     requestBody:
@@ -1682,6 +1691,7 @@ export const reviewPrescriptionForMerchant: RequestHandler = async (req, res, ne
  *       400: { description: "sourceOrderId/merchantOrderId or deliveryStatus/paymentStatus missing, or paymentStatus=paid sent for a non-pay_in_store order", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Missing or invalid internal signature headers, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: Order not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       409: { description: "The order was cancelled (it cannot change again) or is delivered (it cannot be cancelled here)", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const syncMerchantOrderStatus: RequestHandler = async (req, res, next) => {
 	const [error, result] = await req.context.manageAsyncOps(DrugstoreService.syncMerchantOrderStatus(req.body));

@@ -8,7 +8,8 @@ import { ProductCategory } from "../categories/ProductCategory.model";
 import { applicationConfig } from "../../config";
 import { ExperienceOneInternalClient } from "../drugstore_internal/ExperienceOneInternalClient";
 import { ProductStatus } from "../../constants/enums";
-import { calculateMerchantOrderEarnings } from "./merchant-earnings";
+import { calculateMerchantOrderEarnings, countsAsEarned } from "./merchant-earnings";
+import { DrugstoreInternalService } from "../drugstore_internal/DrugstoreInternal.service";
 
 type PaymentStatus = "pending" | "paid" | "failed";
 type DeliveryStatus = "pending" | "picked_up" | "in_transit" | "delivered" | "cancelled";
@@ -907,6 +908,21 @@ const buildSeedProducts = async (merchantId: string, transaction: Transaction): 
   });
 };
 
+/**
+ * Tell the customer's service about a new order status, and record that it was received. The "pending" flag is saved together with the
+ * status (see updateDeliveryStatus), so a failure here is not lost: the status-sync job (DrugstoreOrderStatusSync.job.ts) sends it again.
+ */
+export const sendStatusToCustomerSide = async (order: DrugstoreOrder, deliveryStatus: string, note: string | null): Promise<void> => {
+  await ExperienceOneInternalClient.post("/api/v1/main/drugstore/internal/orders/status-sync", {
+    sourceOrderId: order.sourceOrderId,
+    merchantOrderId: order.id,
+    deliveryStatus,
+    note,
+  });
+  const current = (order.metadata || {}) as Record<string, any>;
+  await order.update({ metadata: { ...current, statusSync: { ...(current.statusSync || {}), pending: false, status: deliveryStatus, syncedAt: new Date().toISOString() } } });
+};
+
 export class DrugstoreOrderService {
   static async seedMerchantOrders(merchantId: string) {
     const nodeEnv = String(applicationConfig.nodeEnv || "development").trim().toLowerCase();
@@ -1270,7 +1286,7 @@ export class DrugstoreOrderService {
   static async updateDeliveryStatus(
     merchantId: string,
     orderId: string,
-    payload: { deliveryStatus: DeliveryStatus; note?: string }
+    payload: { deliveryStatus: DeliveryStatus; note?: string; restock?: boolean }
   ) {
     const order = await DrugstoreOrder.findOne({
       where: { merchantId, id: orderId, isInstoreSales: false },
@@ -1281,8 +1297,20 @@ export class DrugstoreOrderService {
       throw new HttpException(404, "Drugstore order not found");
     }
 
+    // Repeating the same status is not a no-op: the first attempt may have saved it here but failed to reach the customer's
+    // side (the call below happens after the save). Sending it again is safe; the other side treats it as a repeat.
     if (order.deliveryStatus === payload.deliveryStatus) {
+      await sendStatusToCustomerSide(order, payload.deliveryStatus, payload.note || null);
       return order;
+    }
+
+    // A cancelled order stays cancelled, and a delivered order is never cancelled from here (a delivered order that needs its
+    // money back goes through support). Checked BEFORE saving, so a refused change never leaves the two sides different.
+    if (order.deliveryStatus === "cancelled") {
+      throw new HttpException(409, "This order was cancelled and can no longer change status");
+    }
+    if (order.deliveryStatus === "delivered" && payload.deliveryStatus === "cancelled") {
+      throw new HttpException(409, "A delivered order cannot be cancelled. Contact support if the customer needs a refund.");
     }
 
     const previousStatus = order.deliveryStatus;
@@ -1295,26 +1323,37 @@ export class DrugstoreOrderService {
             ? "ready"
             : "processing";
 
-    await order.update({
-      deliveryStatus: payload.deliveryStatus,
-      status: legacyStatus,
-      metadata: {
-        ...(order.metadata || {}),
-        lastDeliveryStatusChange: {
-          from: previousStatus,
-          to: payload.deliveryStatus,
-          note: payload.note || null,
-          changedAt: new Date().toISOString(),
+    // Cancelling undoes what the order did to the shelf: the stock it took goes back, unless the pharmacy says the goods are lost or
+    // damaged (restock: false). Done in the same transaction as the status, and only once per order (restockedAt).
+    const sequelize = DrugstoreOrder.sequelize;
+    if (!sequelize) throw new HttpException(500, "Database not initialized");
+    const cancelling = payload.deliveryStatus === "cancelled";
+    await sequelize.transaction(async (transaction) => {
+      const locked = await DrugstoreOrder.findOne({ where: { id: order.id }, transaction, lock: true });
+      if (!locked || locked.deliveryStatus !== previousStatus) {
+        throw new HttpException(409, "This order was just changed by someone else. Refresh and try again.");
+      }
+      const restocked = cancelling && payload.restock !== false ? await DrugstoreInternalService.restockOrderOnce(locked, transaction) : false;
+      const now = new Date().toISOString();
+      await order.update(
+        {
+          deliveryStatus: payload.deliveryStatus,
+          status: legacyStatus,
+          metadata: {
+            ...(order.metadata || {}),
+            lastDeliveryStatusChange: { from: previousStatus, to: payload.deliveryStatus, note: payload.note || null, changedAt: now },
+            ...(cancelling ? { cancelledBy: "pharmacy", cancelReason: payload.note || null } : {}),
+            ...(restocked ? { restockedAt: now } : {}),
+            ...(cancelling && payload.restock === false ? { restockSkipped: true } : {}),
+            // Saved WITH the new status: if the message below never arrives, a background job sends it again
+            statusSync: { pending: true, status: payload.deliveryStatus, note: payload.note || null, since: now, attempts: 0 },
+          },
         },
-      },
+        { transaction }
+      );
     });
 
-    await ExperienceOneInternalClient.post("/api/v1/main/drugstore/internal/orders/status-sync", {
-      sourceOrderId: order.sourceOrderId,
-      merchantOrderId: order.id,
-      deliveryStatus: payload.deliveryStatus,
-      note: payload.note || null,
-    });
+    await sendStatusToCustomerSide(order, payload.deliveryStatus, payload.note || null);
 
     return order;
   }
@@ -1343,14 +1382,14 @@ export class DrugstoreOrderService {
 
     const currentTotalEarned = roundMoney(
       currentOrders.reduce((sum, row) => {
-        if (row.paymentStatus !== "paid") return sum;
+        if (!countsAsEarned(row)) return sum;
         return sum + calculateMerchantOrderEarnings(row);
       }, 0)
     );
 
     const previousTotalEarned = roundMoney(
       previousOrders.reduce((sum, row) => {
-        if (row.paymentStatus !== "paid") return sum;
+        if (!countsAsEarned(row)) return sum;
         return sum + calculateMerchantOrderEarnings(row);
       }, 0)
     );
@@ -1373,7 +1412,7 @@ export class DrugstoreOrderService {
     const amountKeys = ["subtotal", "discountTotal", "deliveryFee", "vatTotal", "serviceCharge", "totalAmount"] as const;
     for (const key of amountKeys) {
       earningsBreakdown[key] = roundMoney(currentOrders.reduce(
-        (sum, row) => sum + (row.paymentStatus === "paid" ? toNumber(row[key]) : 0), 0
+        (sum, row) => sum + (countsAsEarned(row) ? toNumber(row[key]) : 0), 0
       ));
     }
 
@@ -1447,7 +1486,7 @@ export class DrugstoreOrderService {
       if (!row.isInstoreSales && row.sourceUserId !== undefined && row.sourceUserId !== null) {
         entry.uniqueUsers.add(String(row.sourceUserId));
       }
-      if (row.paymentStatus === "paid") {
+      if (countsAsEarned(row)) {
         entry.salesAmount += calculateMerchantOrderEarnings(row);
       }
     });
