@@ -26,6 +26,8 @@ import { DrugstorePrescription } from "./DrugstorePrescription.model";
 import { DrugstorePaystackService } from "./DrugstorePaystack.service";
 import { DrugstoreWalletService } from "./DrugstoreWallet.service";
 import { DrugstoreSavedCardService } from "./DrugstoreSavedCard.service";
+import { DrugstorePayment } from "../payments/DrugstorePayment.model";
+import { DrugstorePaymentService, PaymentUnavailableError, UNAVAILABLE_MESSAGE, referenceFor } from "../payments/DrugstorePayment.service";
 import { User } from "../users/User.model";
 import { applicationConfig } from "../../config";
 
@@ -376,6 +378,40 @@ export class DrugstoreService {
 			})),
 			placedAt: order.placedAt,
 		};
+	}
+
+	/**
+	 * Mark an order paid because its Paga payment was settled. Runs INSIDE the settle transaction (payment row and order row are
+	 * already locked), so "paid", the history entry and the queued merchant sync are saved together or not at all.
+	 */
+	static async markOrderPaidByPayment(order: DrugstoreOrder, reference: string, paidKobo: number, transaction: Transaction): Promise<void> {
+		const previousPayment = order.paymentStatus;
+		const syncKey = `${order.sourceOrderId}:${reference}`;
+		await order.update(
+			{
+				paymentStatus: PAYMENT_PAID,
+				paymentReference: reference,
+				paymentVerifiedAt: new Date(),
+				merchantSyncKey: syncKey,
+				merchantSyncStatus: SYNC_PENDING,
+				merchantSyncLastError: null,
+			},
+			{ transaction }
+		);
+		if (order.cartId) {
+			await DrugstoreCart.update({ status: "checked_out" }, { where: { id: order.cartId, userId: order.userId }, transaction });
+		}
+		await this.createStatusHistory({
+			orderId: order.id,
+			statusType: "payment",
+			fromStatus: previousPayment,
+			toStatus: PAYMENT_PAID,
+			actorType: "webhook",
+			actorId: String(order.userId),
+			metadata: { provider: "paga", amount: paidKobo },
+			transaction,
+		});
+		await this.enqueueSyncEvent(order, transaction);
 	}
 
 	private static async enqueueSyncEvent(order: DrugstoreOrder, transaction?: Transaction) {
@@ -923,10 +959,22 @@ export class DrugstoreService {
 			}
 
 			const sourceOrderId = crypto.randomUUID();
-			const reference = `drg_${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`;
 			const channels = payload.paymentMethod === "bank_transfer" ? ["bank_transfer"] : ["card"];
 			const isWalletPayment = payload.paymentMethod === "wallet";
 			const isSavedCardPayment = payload.paymentMethod === "card" && Boolean(payload.savedCardId);
+			// Card and bank-transfer orders pay on Paga unless the emergency switch (PAYMENT_PROVIDER_ORDERS=paystack) is on
+			const isPagaPayment = !isWalletPayment && !isPayInStore && applicationConfig.payments!.orderPaymentProvider !== "paystack";
+			if (isPagaPayment) {
+				if (isSavedCardPayment) {
+					throw new CheckoutError(400, "Saved cards can't be used right now. Please pay with card or bank transfer.");
+				}
+				try {
+					DrugstorePaymentService.assertConfigured();
+				} catch (_error) {
+					throw new CheckoutError(503, UNAVAILABLE_MESSAGE);
+				}
+			}
+			const reference = isPagaPayment ? referenceFor("order") : `drg_${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`;
 
 			let savedCardAuthorizationCode: string | null = null;
 			if (isSavedCardPayment) {
@@ -1054,6 +1102,14 @@ export class DrugstoreService {
 				transaction,
 			});
 
+			let pagaPayment: DrugstorePayment | null = null;
+			if (isPagaPayment) {
+				pagaPayment = await DrugstorePaymentService.createOrderPayment(
+					{ reference, userId, orderId: order.id, amountKobo: Math.round(totalAmount * 100), method: payload.paymentMethod },
+					transaction
+				);
+			}
+
 			await cart.update({ status: isWalletPayment ? "checked_out" : "pending_checkout" }, { transaction });
 
 			if (isWalletPayment) {
@@ -1112,6 +1168,36 @@ export class DrugstoreService {
 					data: {
 						order: result,
 						payment: { method: "pay_in_store", status: "pending", amount: totalAmount, currency: "NGN" },
+					},
+				};
+			}
+
+			if (pagaPayment) {
+				// The payment row is already saved, so a failure here leaves a pending payment (which expires), never a lost one
+				let authorizationUrl: string;
+				try {
+					authorizationUrl = DrugstorePaymentService.orderCheckoutLink(pagaPayment, user!.email, payload.paymentMethod === "bank_transfer" ? "bank_transfer" : "card");
+				} catch (linkError) {
+					console.error("[Payments] could not build the Paga link:", (linkError as Error).message);
+					throw new PaymentUnavailableError((linkError as Error).message);
+				}
+				const created = await DrugstoreOrder.findByPk(order.id, { include: [{ model: DrugstoreOrderItem, as: "items" }] });
+				return {
+					status: true,
+					code: 201,
+					message: "Order created and payment initialized successfully",
+					data: {
+						order: created,
+						payment: {
+							reference: pagaPayment.reference,
+							authorizationUrl,
+							redirectUrl: authorizationUrl,
+							accessCode: null,
+							amount: totalAmount,
+							currency: "NGN",
+							provider: "paga",
+							expiresAt: pagaPayment.expiresAt.toISOString(),
+						},
 					},
 				};
 			}
@@ -1187,6 +1273,11 @@ export class DrugstoreService {
 			return { status: false, code: 409, message: "Payment reference does not match the initialized transaction" };
 		}
 
+		// Orders paid on Paga (EXP-OD- references). Older Paystack orders (drg_ references) are still verified the old way below.
+		if (payload.paymentReference.startsWith("EXP-OD-")) {
+			return this.confirmPagaOrderPayment(userId, order, payload.paymentReference);
+		}
+
 		const verification = await DrugstorePaystackService.verifyTransaction(payload.paymentReference);
 		if (verification.status !== "success") {
 			const previousFailed = order.paymentStatus;
@@ -1257,6 +1348,48 @@ export class DrugstoreService {
 			message: "Payment confirmed and order queued for merchant sync",
 			data: result,
 		};
+	}
+
+	/**
+	 * Confirm an order payment made on Paga. "Not paid yet" is a normal answer (202), never a failure: the customer may still be on
+	 * Paga's page, and Paga's own notification (or the sweeper) completes the order whether or not this is ever called.
+	 */
+	private static async confirmPagaOrderPayment(userId: number, order: DrugstoreOrder, reference: string): Promise<ApiResponse> {
+		const payment = await DrugstorePayment.findOne({ where: { reference, purpose: "order", orderId: order.id, userId } });
+		if (!payment) return { status: false, code: 404, message: "Payment not found for this order" };
+
+		let check;
+		try {
+			check = await DrugstorePaymentService.check(payment);
+		} catch (error) {
+			if (error instanceof PaymentUnavailableError) return { status: false, code: 503, message: UNAVAILABLE_MESSAGE };
+			throw error;
+		}
+
+		if (check.state === "waiting") {
+			return {
+				status: true,
+				code: 202,
+				message: "We haven't received confirmation of this payment yet. If you have paid, your order will update automatically within a few minutes.",
+				data: { status: payment.status === "pending" ? "pending" : "expired", orderId: order.id, reference },
+			};
+		}
+		if (check.state === "mismatch") {
+			return { status: false, code: 409, message: "The amount paid does not match this order. Our team has been notified." };
+		}
+
+		const result = await DrugstorePaymentService.settle(reference, { source: "confirm", paidKobo: check.paidKobo });
+		if (result.outcome === "mismatch") {
+			return { status: false, code: 409, message: "The amount paid does not match this order. Our team has been notified." };
+		}
+		if (result.outcome === "unknown") return { status: false, code: 404, message: "Payment not found for this order" };
+
+		const latest = await DrugstoreOrder.findByPk(order.id, { include: [{ model: DrugstoreOrderItem, as: "items" }] });
+		if (latest?.paymentStatus === PAYMENT_PAID) {
+			return { status: true, code: 200, message: "Payment confirmed and order queued for merchant sync", data: latest };
+		}
+		// The order was cancelled before the money arrived: the settle function put it in the customer's wallet
+		return { status: true, code: 200, message: "Payment received, but this order was already cancelled. The money has been added to your wallet.", data: latest };
 	}
 
 	static async listOrders(userId: number, query: ListOrderQueryDTO): Promise<ApiResponse> {

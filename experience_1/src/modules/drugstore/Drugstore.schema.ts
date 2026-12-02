@@ -73,8 +73,8 @@ export const createOrderSchema = Joi.object({
 	deliveryDate: Joi.string().isoDate().optional(),
 	deliveryTimeSlot: Joi.string().trim().max(60).optional(),
 	returnUrl: Joi.string().uri({ scheme: ["http", "https"] }).optional(),
-	savedCardId: Joi.string().uuid().optional().description("Pay with a previously saved card instead of a new redirect-based card payment. Only used when paymentMethod is card."),
-	saveCard: Joi.boolean().optional().description("Save the card used for this payment for future reuse. Only relevant when paymentMethod is card and savedCardId is not supplied."),
+	savedCardId: Joi.string().uuid().optional().description("Not available while orders are paid on Paga: a request with savedCardId is refused with 400. Pay with card or bank transfer checkout instead."),
+	saveCard: Joi.boolean().optional().description("Ignored while orders are paid on Paga (cards cannot be saved there)."),
 }).custom((value, helpers) => {
 	if (value.paymentMethod === "pay_in_store" && value.fulfillmentMethod !== "pickup") {
 		return helpers.message({ custom: "pay_in_store is only valid when fulfillmentMethod is pickup" });

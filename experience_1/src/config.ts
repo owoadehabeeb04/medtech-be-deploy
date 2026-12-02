@@ -100,6 +100,7 @@ export type Configuration = {
 	payments?: {
 		publicBaseUrl: string;
 		walletFundingProvider: string;
+		orderPaymentProvider: string;
 		// Where Paga sends the customer's browser after paying; the page there lets them return to the app
 		returnUrl: string;
 		appDeepLink: string;
@@ -216,6 +217,8 @@ export const applicationConfig: Configuration = {
 			publicBaseUrl,
 			// "paga" (default) or "paystack" (emergency fallback for NEW wallet top-ups)
 			walletFundingProvider: (process.env.PAYMENT_PROVIDER_WALLET_FUNDING || process.env.PAYMENT_PROVIDER || "paga").toLowerCase(),
+			// "paga" (default) or "paystack" (emergency fallback for NEW order payments by card or bank transfer)
+			orderPaymentProvider: (process.env.PAYMENT_PROVIDER_ORDERS || process.env.PAYMENT_PROVIDER || "paga").toLowerCase(),
 			returnUrl: process.env.PAYMENT_RETURN_URL || publicBaseUrl + "/api/v1/main/payments/return",
 			appDeepLink: process.env.MOBILE_APP_DEEP_LINK || "",
 			// Follows Paga's own window for a transfer account (about 30 minutes) unless Paga gives an expiry

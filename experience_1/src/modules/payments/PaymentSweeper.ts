@@ -45,7 +45,7 @@ export const sweepPayments = async (now: Date = new Date()): Promise<SweepSummar
 			const check = await DrugstorePaymentService.check(payment);
 			if (check.state === "paid") {
 				const result = await DrugstorePaymentService.settle(payment.reference, { source: "sweeper", paidKobo: check.paidKobo });
-				if (result.outcome === "credited") summary.credited += 1;
+				if (result.outcome === "credited" || result.outcome === "order_paid") summary.credited += 1;
 			} else if (check.state === "waiting" && payment.status === "pending" && payment.expiresAt < now) {
 				if (await DrugstorePaymentService.expire(payment)) summary.expired += 1;
 			}
