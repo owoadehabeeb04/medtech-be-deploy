@@ -55,6 +55,19 @@ export const applicationConfig = {
     password: process.env.REDIS_PASSWORD || "",
   },
   
+  // Background jobs run on BullMQ (Redis). With no Redis they fall back to in-process timers (see utils/src/jobs).
+  jobs: {
+    enabled: process.env.JOBS_ENABLED !== "false",
+    // Environments that share one Redis must use different prefixes
+    prefix: process.env.JOBS_PREFIX || "medtech",
+    redis: {
+      url: process.env.REDIS_URL || "",
+      host: process.env.REDIS_HOST || "",
+      port: parseInt(process.env.REDIS_PORT || "6379", 10),
+      password: process.env.REDIS_PASSWORD || "",
+    },
+  },
+
   rateLimitOptions: {
     duration: parseInt(process.env.RATE_LIMIT_DURATION || "60000", 10),
     maxRequestsPerMinute: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS || "100", 10),

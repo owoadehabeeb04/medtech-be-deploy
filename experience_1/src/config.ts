@@ -93,6 +93,10 @@ export type Configuration = {
 		checkoutUrl: string;
 		checkoutVerifyUrl: string;
 	};
+	jobs?: {
+		enabled: boolean;
+		prefix: string;
+	};
 	payments?: {
 		publicBaseUrl: string;
 		walletFundingProvider: string;
@@ -198,6 +202,12 @@ export const applicationConfig: Configuration = {
 		// Optional overrides of the Checkout hosts (local tests against a fake Paga)
 		checkoutUrl: process.env.PAGA_CHECKOUT_URL || "",
 		checkoutVerifyUrl: process.env.PAGA_CHECKOUT_VERIFY_URL || "",
+	},
+	// Background jobs run on BullMQ (Redis, see the redis block above). With no Redis they fall back to in-process timers.
+	jobs: {
+		enabled: process.env.JOBS_ENABLED !== "false",
+		// Environments that share one Redis must use different prefixes
+		prefix: process.env.JOBS_PREFIX || "medtech",
 	},
 	payments: (() => {
 		const publicBaseUrl = (process.env.PUBLIC_BASE_URL || process.env.BASE_API_URL || "http://localhost:6200").replace(/\/+$/, "");

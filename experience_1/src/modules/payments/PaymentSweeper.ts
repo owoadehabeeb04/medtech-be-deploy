@@ -70,26 +70,3 @@ export const runSweeperOnce = async (sequelize: Sequelize): Promise<SweepSummary
 		return sweepPayments();
 	});
 };
-
-export const scheduleSweeper = (sequelize: Sequelize): void => {
-	const cfg = applicationConfig.payments!;
-	if (!cfg.sweeperEnabled) {
-		console.log("[Sweeper] payment sweeper is switched off (PAYMENT_SWEEPER_ENABLED=false)");
-		return;
-	}
-	console.log(`[Sweeper] payment sweeper scheduled every ${Math.round(cfg.sweeperIntervalMs / 1000)}s`);
-	let running = false;
-	const tick = async () => {
-		if (running) return;
-		running = true;
-		try {
-			const summary = await runSweeperOnce(sequelize);
-			if (summary && (summary.credited || summary.expired || summary.errors)) console.log("[Sweeper]", summary);
-		} catch (error) {
-			console.error("[Sweeper] run failed:", (error as Error).message);
-		} finally {
-			running = false;
-		}
-	};
-	setInterval(tick, cfg.sweeperIntervalMs).unref();
-};
