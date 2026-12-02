@@ -30,6 +30,7 @@ export async function runMigrations(sequelize: Sequelize): Promise<void> {
   await addBankCodeProviderColumn(queryInterface);
   await addDataMigrationsTable(queryInterface);
   await addSubscriptionBillingSchema(queryInterface);
+  await addReconciliationTable(queryInterface);
 }
 
 /** Schema only: no product data backfill. The model creates this index on new databases. */
@@ -936,4 +937,25 @@ async function addSubscriptionBillingSchema(queryInterface: any): Promise<void> 
     console.error("[Migration] Error adding subscription billing schema:", error.message);
     throw error;
   }
+}
+
+
+/** Daily reconciliation reports: one per calendar day (the unique index on run_date). Safe to run on every start. */
+async function addReconciliationTable(queryInterface: any): Promise<void> {
+  const sql = queryInterface.sequelize;
+  await sql.query(`CREATE TABLE IF NOT EXISTS "reconciliation_reports" (
+    "id" UUID PRIMARY KEY,
+    "run_date" DATE NOT NULL,
+    "status" VARCHAR(10) NOT NULL,
+    "critical_count" INTEGER NOT NULL DEFAULT 0,
+    "warning_count" INTEGER NOT NULL DEFAULT 0,
+    "totals" JSONB NOT NULL,
+    "findings" JSONB NOT NULL,
+    "trigger" VARCHAR(12) NOT NULL,
+    "started_at" TIMESTAMP WITH TIME ZONE NOT NULL,
+    "finished_at" TIMESTAMP WITH TIME ZONE,
+    "created_at" TIMESTAMP WITH TIME ZONE NOT NULL,
+    "updated_at" TIMESTAMP WITH TIME ZONE NOT NULL
+  )`);
+  await sql.query('CREATE UNIQUE INDEX IF NOT EXISTS "reconciliation_reports_run_date_unique" ON "reconciliation_reports" ("run_date")');
 }

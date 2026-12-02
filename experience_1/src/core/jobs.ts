@@ -2,6 +2,7 @@ import { JobDefinition, JobsRuntime, startJobs } from "@medtech/utils";
 import { Sequelize } from "sequelize-typescript";
 import { applicationConfig } from "../config";
 import { runSweeperOnce } from "../modules/payments/PaymentSweeper";
+import { runReconciliationIfDue } from "../modules/payments/Reconciliation.job";
 import { DrugstoreService } from "../modules/drugstore/Drugstore.service";
 
 let runtime: JobsRuntime | null = null;
@@ -13,7 +14,7 @@ export const getJobsRuntime = (): JobsRuntime | null => runtime;
  */
 export const experienceJobs = (sequelize: Sequelize): JobDefinition[] => {
 	const jobs: JobDefinition[] = [];
-	const { payments, merchantIntegration } = applicationConfig;
+	const { payments, reconciliation, merchantIntegration } = applicationConfig;
 
 	if (payments?.sweeperEnabled) {
 		jobs.push({
@@ -35,6 +36,17 @@ export const experienceJobs = (sequelize: Sequelize): JobDefinition[] => {
 				// Sends paid orders to the pharmacies (each event is claimed one at a time, so overlapping runs cannot send an order twice)
 				await DrugstoreService.processPendingSyncEvents();
 				return { ok: true };
+			},
+		});
+	}
+
+	if (reconciliation?.enabled) {
+		jobs.push({
+			name: "daily-reconciliation",
+			everyMs: reconciliation.checkIntervalMs,
+			run: async () => {
+				const report = await runReconciliationIfDue(sequelize);
+				return report ? { ran: true, status: report.status, critical: report.criticalCount, warnings: report.warningCount } : { ran: false };
 			},
 		});
 	}

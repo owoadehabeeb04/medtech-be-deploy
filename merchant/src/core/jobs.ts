@@ -4,6 +4,7 @@ import { applicationConfig } from "../config";
 import { runSweeperOnce } from "../modules/payments/PaymentSweeper";
 import { runRenewalJobOnce } from "../modules/subscriptions/SubscriptionRenewal.job";
 import { runStatusSyncWithLock } from "../modules/drugstore_orders/DrugstoreOrderStatusSync.job";
+import { runReconciliationIfDue } from "../modules/reconciliation/Reconciliation.job";
 
 let runtime: JobsRuntime | null = null;
 export const getJobsRuntime = (): JobsRuntime | null => runtime;
@@ -14,7 +15,7 @@ export const getJobsRuntime = (): JobsRuntime | null => runtime;
  */
 export const merchantJobs = (sequelize: Sequelize): JobDefinition[] => {
   const jobs: JobDefinition[] = [];
-  const { payments, subscriptions } = applicationConfig;
+  const { payments, subscriptions, reconciliation } = applicationConfig;
 
   if (payments.sweeperEnabled) {
     jobs.push({
@@ -50,6 +51,17 @@ export const merchantJobs = (sequelize: Sequelize): JobDefinition[] => {
         const summary = await runStatusSyncWithLock(sequelize);
         if (summary && (summary.sent || summary.failed || summary.gaveUp)) console.log("[StatusSync]", summary);
         return summary ? { ...summary } : { skipped: true };
+      },
+    });
+  }
+
+  if (reconciliation.enabled) {
+    jobs.push({
+      name: "daily-reconciliation",
+      everyMs: reconciliation.checkIntervalMs,
+      run: async () => {
+        const report = await runReconciliationIfDue(sequelize);
+        return report ? { ran: true, status: report.status, critical: report.criticalCount, warnings: report.warningCount } : { ran: false };
       },
     });
   }

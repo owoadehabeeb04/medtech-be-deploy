@@ -206,6 +206,12 @@ export const applicationConfig = {
   },
 
   // Withdrawals (payouts from a merchant's wallet to their bank account)
+  reconciliation: {
+    // The daily report runs once this hour (Africa/Lagos, 0-23) has passed; a critical finding emails OPS_ALERT_EMAIL if set
+    enabled: process.env.RECONCILIATION_ENABLED !== "false",
+    hour: process.env.RECONCILIATION_HOUR !== undefined && process.env.RECONCILIATION_HOUR !== "" && Number.isInteger(Number(process.env.RECONCILIATION_HOUR)) ? Math.min(Math.max(Number(process.env.RECONCILIATION_HOUR), 0), 23) : 2,
+    checkIntervalMs: (Number(process.env.RECONCILIATION_CHECK_INTERVAL_MINUTES) || 10) * 60 * 1000,
+  },
   withdrawals: {
     // "paga" (default) or "paystack" (emergency fallback)
     provider: (process.env.PAYMENT_PROVIDER_WITHDRAWALS || process.env.PAYMENT_PROVIDER || "paga").toLowerCase(),

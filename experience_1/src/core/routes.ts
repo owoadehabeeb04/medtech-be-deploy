@@ -22,6 +22,7 @@ import doctorHealthPackageRouter from "../modules/doctor_health_packages/DoctorH
 import doctorReviewRouter from "../modules/doctor_reviews/DoctorReview.route";
 import drugstoreRouter from "../modules/drugstore/Drugstore.route";
 import paymentsRouter from "../modules/payments/Payments.route";
+import reconciliationRouter from "../modules/payments/Reconciliation.route";
 import jobsRouter from "../modules/jobs/Jobs.route";
 import { internalAuthMiddleware } from "../middlewares/internal-auth.middleware";
 
@@ -57,6 +58,8 @@ export default function (app: Application) {
 		router.use("/doctor", doctorReviewRouter);
 		router.use("/drugstore", drugstoreRouter);
 		router.use("/payments", paymentsRouter);
+		// Admin read-only reports, protected by the internal signature until the admin login exists
+		router.use("/admin/reconciliation", internalAuthMiddleware, reconciliationRouter);
 		router.use("/admin/jobs", internalAuthMiddleware, jobsRouter);
 	});
 

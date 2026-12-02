@@ -31,9 +31,10 @@ export async function ensurePaymentTables(sequelize: Sequelize): Promise<void> {
 	const { UnmatchedPayment } = await import("../modules/payments/UnmatchedPayment.model");
 	const { IdempotencyKey } = await import("../modules/payments/IdempotencyKey.model");
 	const { DrugstoreRefund } = await import("../modules/payments/DrugstoreRefund.model");
+	const { ReconciliationReport } = await import("../modules/payments/ReconciliationReport.model");
 
 	// Model.sync() only creates a table that is missing; it never alters or drops an existing one.
-	for (const model of [DrugstorePayment, PaymentWebhookEvent, UnmatchedPayment, IdempotencyKey, DrugstoreRefund]) {
+	for (const model of [DrugstorePayment, PaymentWebhookEvent, UnmatchedPayment, IdempotencyKey, DrugstoreRefund, ReconciliationReport]) {
 		await model.sync();
 	}
 
@@ -45,6 +46,8 @@ export async function ensurePaymentTables(sequelize: Sequelize): Promise<void> {
 		`CREATE UNIQUE INDEX IF NOT EXISTS drugstore_webhook_events_dedupe_unique ON drugstore_payment_webhook_events (provider, dedupe_key)`,
 		`CREATE INDEX IF NOT EXISTS drugstore_webhook_events_reference_idx ON drugstore_payment_webhook_events (reference)`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS drugstore_idempotency_scope_key_unique ON drugstore_idempotency_keys (scope, key)`,
+		// One reconciliation report per day
+		`CREATE UNIQUE INDEX IF NOT EXISTS drugstore_reconciliation_run_date_unique ON drugstore_reconciliation_reports (run_date)`,
 		// Refunds: one per cause (trigger_key), always a positive amount, quick lookups by order and by customer
 		`CREATE UNIQUE INDEX IF NOT EXISTS drugstore_refunds_trigger_key_unique ON drugstore_refunds (trigger_key)`,
 		`CREATE INDEX IF NOT EXISTS drugstore_refunds_order_idx ON drugstore_refunds (order_id)`,

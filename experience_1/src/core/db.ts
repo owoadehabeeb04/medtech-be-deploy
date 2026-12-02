@@ -40,6 +40,7 @@ import { ensureSpecialitySeedData } from "../modules/speciality/Speciality.seed"
 import { applicationConfig } from "../config";
 import { DrugstorePayment } from "../modules/payments/DrugstorePayment.model";
 import { DrugstoreRefund } from "../modules/payments/DrugstoreRefund.model";
+import { ReconciliationReport } from "../modules/payments/ReconciliationReport.model";
 import { PaymentWebhookEvent } from "../modules/payments/PaymentWebhookEvent.model";
 import { UnmatchedPayment } from "../modules/payments/UnmatchedPayment.model";
 import { IdempotencyKey } from "../modules/payments/IdempotencyKey.model";
@@ -67,6 +68,7 @@ const connection = async () => {
 		DrugstoreSavedCard,
 		DrugstorePayment,
 		DrugstoreRefund,
+		ReconciliationReport,
 		PaymentWebhookEvent,
 		UnmatchedPayment,
 		IdempotencyKey,

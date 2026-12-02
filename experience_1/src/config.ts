@@ -97,6 +97,12 @@ export type Configuration = {
 		enabled: boolean;
 		prefix: string;
 	};
+	reconciliation?: {
+		enabled: boolean;
+		hour: number;
+		checkIntervalMs: number;
+		opsAlertEmail: string;
+	};
 	payments?: {
 		publicBaseUrl: string;
 		walletFundingProvider: string;
@@ -209,6 +215,13 @@ export const applicationConfig: Configuration = {
 		enabled: process.env.JOBS_ENABLED !== "false",
 		// Environments that share one Redis must use different prefixes
 		prefix: process.env.JOBS_PREFIX || "medtech",
+	},
+	reconciliation: {
+		// The daily report runs once this hour (Africa/Lagos, 0-23) has passed; a critical finding emails OPS_ALERT_EMAIL if set
+		enabled: process.env.RECONCILIATION_ENABLED !== "false",
+		hour: Number.isInteger(Number(process.env.RECONCILIATION_HOUR)) && process.env.RECONCILIATION_HOUR !== undefined && process.env.RECONCILIATION_HOUR !== "" ? Math.min(Math.max(Number(process.env.RECONCILIATION_HOUR), 0), 23) : 2,
+		checkIntervalMs: (Number(process.env.RECONCILIATION_CHECK_INTERVAL_MINUTES) || 10) * 60 * 1000,
+		opsAlertEmail: process.env.OPS_ALERT_EMAIL || "",
 	},
 	payments: (() => {
 		const publicBaseUrl = (process.env.PUBLIC_BASE_URL || process.env.BASE_API_URL || "http://localhost:6200").replace(/\/+$/, "");
