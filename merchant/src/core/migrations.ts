@@ -31,6 +31,7 @@ export async function runMigrations(sequelize: Sequelize): Promise<void> {
   await addDataMigrationsTable(queryInterface);
   await addSubscriptionBillingSchema(queryInterface);
   await addReconciliationTable(queryInterface);
+  await addDrugstoreReadIndexes(sequelize);
 }
 
 /** Schema only: no product data backfill. The model creates this index on new databases. */
@@ -958,4 +959,26 @@ async function addReconciliationTable(queryInterface: any): Promise<void> {
     "updated_at" TIMESTAMP WITH TIME ZONE NOT NULL
   )`);
   await sql.query('CREATE UNIQUE INDEX IF NOT EXISTS "reconciliation_reports_run_date_unique" ON "reconciliation_reports" ("run_date")');
+}
+
+/**
+ * Indexes for the pharmacy catalogue reads the patient app calls (top selling, brands, listing). Each failure is logged and never blocks start-up.
+ */
+async function addDrugstoreReadIndexes(sequelize: Sequelize): Promise<void> {
+  const statements = [
+    // Top selling: active products with sales, best first
+    `CREATE INDEX IF NOT EXISTS products_top_selling_idx ON products (purchase_count DESC, created_at DESC) WHERE is_active = true AND purchase_count > 0 AND deleted_at IS NULL`,
+    // Catalogue listing (default sort by name) and brand list
+    `CREATE INDEX IF NOT EXISTS products_active_name_idx ON products (name) WHERE is_active = true AND deleted_at IS NULL`,
+    `CREATE INDEX IF NOT EXISTS products_active_brand_idx ON products (brand) WHERE is_active = true AND deleted_at IS NULL AND brand IS NOT NULL`,
+    // One pharmacy's active products
+    `CREATE INDEX IF NOT EXISTS products_merchant_active_idx ON products (merchant_id, is_active) WHERE deleted_at IS NULL`,
+  ];
+  for (const statement of statements) {
+    try {
+      await sequelize.query(statement);
+    } catch (error: any) {
+      console.error("[Migration] drugstore read index:", error.message);
+    }
+  }
 }
