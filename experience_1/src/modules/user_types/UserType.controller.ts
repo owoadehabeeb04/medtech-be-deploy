@@ -27,7 +27,7 @@ import { ERR_USER } from "../../constants/error-codes";
  *               properties:
  *                 message: { type: string, example: "User type created successfully." }
  *                 data: { $ref: '#/components/schemas/UserTypeResponse' }
- *       400: { description: Validation failed, or a user type with this key already exists, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, or a user type with this key already exists", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const createUserType: RequestHandler = async (req: Request, res: Response, next: NextFunction) => {
@@ -177,7 +177,7 @@ export const getUserTypeById: RequestHandler = async (req: Request, res: Respons
  *               properties:
  *                 message: { type: string, example: "User type updated successfully" }
  *                 data: { $ref: '#/components/schemas/UserTypeResponse' }
- *       400: { description: Validation failed, or the new key is already in use by another user type, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, or the new key is already in use by another user type", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: User type not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */

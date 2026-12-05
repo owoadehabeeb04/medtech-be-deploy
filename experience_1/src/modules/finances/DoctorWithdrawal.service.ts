@@ -1,3 +1,4 @@
+import { DoctorNotificationsService } from "../notifications/DoctorNotifications.service";
 import * as crypto from "crypto";
 import { QueryTypes, Transaction } from "sequelize";
 import { applicationConfig } from "../../config";
@@ -295,6 +296,7 @@ export class DoctorWithdrawalService {
 		});
 
 		if (completed) {
+			void DoctorNotificationsService.createQuietly({ doctorId: completed.doctorId, type: "withdrawal_success", title: DoctorNotificationsService.withdrawalText("success", Number(completed.amountKobo), Number(completed.totalKobo), completed.bankName), dedupeKey: `wd:${completed.id}:success`, data: { withdrawalId: completed.id } });
 			void this.email(completed.doctorId, "Withdrawal completed", "Your withdrawal is on its way", `${naira(Number(completed.amountKobo))} has been sent to your bank account.`, [
 				{ label: "Amount", value: naira(Number(completed.amountKobo)) },
 				{ label: "To", value: `${completed.bankName} ${completed.accountNumber}` },
@@ -323,6 +325,7 @@ export class DoctorWithdrawalService {
 		});
 
 		if (refunded && notifyDoctor) {
+			void DoctorNotificationsService.createQuietly({ doctorId: refunded.doctorId, type: "withdrawal_failed", title: DoctorNotificationsService.withdrawalText("failed", Number(refunded.amountKobo), Number(refunded.totalKobo), refunded.bankName), dedupeKey: `wd:${refunded.id}:failed`, data: { withdrawalId: refunded.id } });
 			void this.email(refunded.doctorId, "Withdrawal failed", "Your withdrawal could not be completed", `${naira(Number(refunded.totalKobo))} has been returned to your wallet.`, [
 				{ label: "Amount", value: naira(Number(refunded.amountKobo)) },
 				{ label: "Returned to wallet", value: naira(Number(refunded.totalKobo)) },

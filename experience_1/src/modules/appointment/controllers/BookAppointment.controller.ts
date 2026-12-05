@@ -27,7 +27,7 @@ import { AppointmentService } from "../Appointment.service";
  *               properties:
  *                 message: { type: string, example: "Appointment booked successfully" }
  *                 data: { $ref: '#/components/schemas/AppointmentResponse' }
- *       400: { description: Validation failed, or consultation type not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, or consultation type not found", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const bookAppointment: RequestHandler = async (req: Request, res: Response, next: NextFunction) => {

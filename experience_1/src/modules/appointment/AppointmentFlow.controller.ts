@@ -132,10 +132,10 @@ export const createAppointment: RequestHandler = async (req, res, next) => {
  *               method: { type: string, enum: [wallet, card, bank_transfer] }
  *     responses:
  *       200: { description: "wallet: { appointmentId, bookingCode, status, paidKobo, method, walletBalanceKobo }. card/bank_transfer: { appointmentId, reference, authorizationUrl, amountKobo, provider, method, expiresAt }" }
- *       400: { description: Bad method, or no email on the account for card/transfer, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Bad method, or no email on the account for card/transfer", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       402: { description: INSUFFICIENT_BALANCE, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: Not found (or not yours), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
- *       409: { description: ALREADY_PAID, NOT_PAYABLE or SLOT_TAKEN, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       409: { description: "ALREADY_PAID, NOT_PAYABLE or SLOT_TAKEN", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       503: { description: Payments temporarily unavailable, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const payAppointment: RequestHandler = async (req, res, next) => {
@@ -283,9 +283,9 @@ export const cancelMyAppointment: RequestHandler = async (req, res, next) => {
  *               startsAt: { type: string, example: "2026-12-08T09:00:00.000Z" }
  *     responses:
  *       200: { description: "{ appointmentId, startsAt, endsAt, rescheduleCount }" }
- *       400: { description: Bad time, or the same time as now, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Bad time, or the same time as now", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: Not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
- *       409: { description: NOT_RESCHEDULABLE, SLOT_TAKEN or ALREADY_BOOKED, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       409: { description: "NOT_RESCHEDULABLE, SLOT_TAKEN or ALREADY_BOOKED", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const rescheduleMyAppointment: RequestHandler = async (req, res, next) => {
 	const payload = req.context.validateSchema(RescheduleSchema, req.body, next);

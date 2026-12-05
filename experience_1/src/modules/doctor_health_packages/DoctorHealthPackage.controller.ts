@@ -142,7 +142,7 @@ export const getDoctorHealthPackageDetails: RequestHandler = async (req, res, ne
  *               properties:
  *                 message: { type: string, example: "Doctor health package created successfully" }
  *                 data: { type: object, properties: { package: { $ref: '#/components/schemas/HealthPackageResponse' } } }
- *       400: { description: Validation failed, or file type/size rejected, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, or file type/size rejected", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Forbidden — caller is not a doctor, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
@@ -187,7 +187,7 @@ export const createDoctorHealthPackage: RequestHandler = async (req, res, next) 
  *               properties:
  *                 message: { type: string, example: "Doctor health package updated successfully" }
  *                 data: { type: object, properties: { package: { $ref: '#/components/schemas/HealthPackageResponse' } } }
- *       400: { description: Validation failed, no field/file supplied, or file type/size rejected, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, no field/file supplied, or file type/size rejected", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Forbidden — caller is not a doctor, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: Doctor health package not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }

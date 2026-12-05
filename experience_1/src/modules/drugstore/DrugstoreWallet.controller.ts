@@ -96,8 +96,8 @@ export const getDrugstoreWallet: RequestHandler = async (req, res, next) =>
  *       400: { description: Validation failed, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Forbidden — caller must be a consumer or doctor, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
- *       409: { description: Idempotency-Key was reused with a different request, or another request with this key is still running, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
- *       503: { description: Payments are temporarily unavailable; the top-up was not started, safe to retry, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       409: { description: "Idempotency-Key was reused with a different request, or another request with this key is still running", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       503: { description: "Payments are temporarily unavailable; the top-up was not started, safe to retry", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const fundDrugstoreWallet: RequestHandler = async (req, res, next) => {
 	const payload = req.context.validateSchema(fundWalletSchema, req.body, next);
@@ -167,7 +167,7 @@ export const fundDrugstoreWallet: RequestHandler = async (req, res, next) => {
  *               properties:
  *                 message: { type: string, example: "Wallet funded successfully" }
  *                 data: { $ref: '#/components/schemas/DrugstoreWalletResponse' }
- *       400: { description: Validation failed, or the payment was not successful, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, or the payment was not successful", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Forbidden — caller must be a consumer or doctor, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */

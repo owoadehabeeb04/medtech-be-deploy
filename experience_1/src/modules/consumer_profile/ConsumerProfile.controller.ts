@@ -62,7 +62,7 @@ const handleResponse = async (
  *               properties:
  *                 message: { type: string, example: "Consumer profile updated successfully" }
  *                 data: { $ref: '#/components/schemas/ConsumerProfileResponse' }
- *       400: { description: Validation failed, or the username is already taken, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, or the username is already taken", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Forbidden — caller is not a consumer, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: User not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
@@ -97,7 +97,7 @@ export const createConsumerProfile: RequestHandler = async (req, res, next) => {
  *               properties:
  *                 message: { type: string, example: "Consumer profile updated successfully" }
  *                 data: { $ref: '#/components/schemas/ConsumerProfileResponse' }
- *       400: { description: Validation failed, or the username is already taken, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, or the username is already taken", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Forbidden — caller is not a consumer, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: User not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
@@ -189,7 +189,7 @@ export const skipConsumerProfile: RequestHandler = async (req, res, next) => {
  *               properties:
  *                 message: { type: string, example: "Consumer profile image uploaded successfully" }
  *                 data: { $ref: '#/components/schemas/ConsumerProfileImageUploadResponse' }
- *       400: { description: File missing, wrong type, or too large, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "File missing, wrong type, or too large", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Forbidden — caller is not a consumer, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */

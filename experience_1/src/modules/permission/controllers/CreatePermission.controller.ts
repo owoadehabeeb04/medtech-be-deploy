@@ -27,7 +27,7 @@ import { PermissionService } from "../Permission.service";
  *               properties:
  *                 message: { type: string, example: "Success." }
  *                 data: { $ref: '#/components/schemas/PermissionResponse' }
- *       400: { description: Validation failed, or a permission with this key already exists, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, or a permission with this key already exists", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const createPermission: RequestHandler = async (req: Request, res: Response, next: NextFunction) => {

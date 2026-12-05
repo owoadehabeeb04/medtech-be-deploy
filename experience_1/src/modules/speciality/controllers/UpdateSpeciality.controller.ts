@@ -31,7 +31,7 @@ import { SpecialityService } from "../Speciality.service";
  *               properties:
  *                 message: { type: string, example: "Speciality updated successfully" }
  *                 data: { $ref: '#/components/schemas/SpecialityResponse' }
- *       400: { description: Validation failed, or the new key is already in use, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, or the new key is already in use", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: Speciality not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const updateSpeciality: RequestHandler = async (req: Request, res: Response, next: NextFunction) => {

@@ -195,7 +195,7 @@ export const quoteWithdrawal: RequestHandler = async (req, res, next) => {
  *               properties:
  *                 message: { type: string }
  *                 data: { $ref: '#/components/schemas/DoctorWithdrawal' }
- *       202: { description: Queued, the same body with status pending }
+ *       202: { description: "Queued, the same body with status pending" }
  *       400: { description: Rejected, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       409: { description: COST_CHANGED or WITHDRAWAL_IN_PROGRESS, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       503: { description: UNAVAILABLE, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }

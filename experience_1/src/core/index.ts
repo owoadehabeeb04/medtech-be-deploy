@@ -6,6 +6,7 @@ import { errorHandler } from "../middlewares/error.middleware";
 import { notFoundHandler } from "../middlewares/not-found.middleware";
 import { applicationConfig } from "../config";
 import redisInit, { closeRedis } from "../utils/redisInit";
+import { attachChatGateway } from "../modules/messaging/Chat.gateway";
 import handleApplicationResponses from "./responseContext";
 import rateLimit from "express-rate-limit";
 import eventListeners from "../observers/user.observer";
@@ -80,6 +81,8 @@ export const startServer = async (): Promise<void> => {
 	}
 
 	const server = app.listen(Number(serverPort), process.env.HOST || "0.0.0.0");
+	// Real-time chat shares this HTTP server (WebSocket upgrade on the same port)
+	attachChatGateway(server);
 	await new Promise<void>((resolve, reject) => {
 		server.once("listening", resolve);
 		server.once("error", reject);

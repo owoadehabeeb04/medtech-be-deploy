@@ -94,3 +94,6 @@ export async function closeRedis(): Promise<void> {
 	redisReady = false;
 	connecting = null;
 }
+
+/** The shared client when Redis is connected right now, otherwise null (callers fall back to memory instead of failing). */
+export const getRedisClient = (): RedisClientType | null => (redisReady && redisClient?.isOpen ? redisClient : null);

@@ -121,7 +121,7 @@ export const getDoctorProfileMe: RequestHandler = async (req, res, next) => {
  *               properties:
  *                 message: { type: string, example: "Doctor account information updated successfully" }
  *                 data: { type: object, properties: { accountInformation: { type: object }, profileStatus: { $ref: '#/components/schemas/ProfileStatus' } } }
- *       400: { description: Validation failed, or the new phone number is already registered, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, or the new phone number is already registered", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Forbidden — caller is not a doctor, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: User or doctor profile not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
@@ -225,7 +225,7 @@ export const updateDoctorBasicProfile: RequestHandler = async (req, res, next) =
  *               properties:
  *                 message: { type: string, example: "Doctor profile image updated successfully" }
  *                 data: { $ref: '#/components/schemas/DoctorProfileAggregateResponse' }
- *       400: { description: File missing, wrong type, or too large, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "File missing, wrong type, or too large", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Forbidden — caller is not a doctor, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
@@ -596,7 +596,7 @@ export const deleteDoctorWorkHistory: RequestHandler = async (req, res, next) =>
  *               properties:
  *                 message: { type: string, example: "Doctor specialties updated successfully" }
  *                 data: { $ref: '#/components/schemas/DoctorProfileAggregateResponse' }
- *       400: { description: Validation failed, or one or more specialties are invalid, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, or one or more specialties are invalid", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Forbidden — caller is not a doctor, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: Doctor profile not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
@@ -630,7 +630,7 @@ export const createDoctorSpecialties: RequestHandler = async (req, res, next) =>
  *               properties:
  *                 message: { type: string, example: "Doctor specialties updated successfully" }
  *                 data: { $ref: '#/components/schemas/DoctorProfileAggregateResponse' }
- *       400: { description: Validation failed, or one or more specialties are invalid, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, or one or more specialties are invalid", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Forbidden — caller is not a doctor, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: Doctor profile not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }

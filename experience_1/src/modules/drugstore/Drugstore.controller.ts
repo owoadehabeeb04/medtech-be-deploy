@@ -400,7 +400,7 @@ export const getPharmacyReviews: RequestHandler = async (req, res, next) => {
  *               comment: { type: string, maxLength: 1000 }
  *     responses:
  *       201: { description: Review submitted }
- *       400: { description: Invalid request, or the order has not been delivered yet }
+ *       400: { description: "Invalid request, or the order has not been delivered yet" }
  *       404: { description: Order not found for this pharmacy }
  *       409: { description: This order has already been reviewed }
  */
@@ -762,7 +762,7 @@ export const getActiveCart: RequestHandler = async (req, res, next) => {
  *               properties:
  *                 message: { type: string, example: "Success" }
  *                 data: { $ref: '#/components/schemas/DrugstoreCartResponse' }
- *       400: { description: Validation failed, product unavailable, or quantity exceeds available stock, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, product unavailable, or quantity exceeds available stock", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Authentication required, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Forbidden — caller must be a consumer or doctor, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
@@ -813,7 +813,7 @@ export const addCartItem: RequestHandler = async (req, res, next) => {
  *               properties:
  *                 message: { type: string, example: "Success" }
  *                 data: { $ref: '#/components/schemas/DrugstoreCartResponse' }
- *       400: { description: Validation failed, or quantity exceeds available stock, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, or quantity exceeds available stock", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Authentication required, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Forbidden — caller must be a consumer or doctor, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: Cart item not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
@@ -1629,7 +1629,7 @@ export const listMerchantPrescriptionQueue: RequestHandler = async (req, res, ne
  *               properties:
  *                 message: { type: string, example: "Prescription reviewed successfully" }
  *                 data: { $ref: '#/components/schemas/PrescriptionResponse' }
- *       400: { description: Validation failed, or merchantId is required, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, or merchantId is required", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Missing or invalid internal signature headers, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: Prescription not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
