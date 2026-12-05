@@ -26,7 +26,7 @@ import { SpecialityService } from "../Speciality.service";
  *               properties:
  *                 message: { type: string, example: "Speciality created successfully" }
  *                 data: { $ref: '#/components/schemas/SpecialityResponse' }
- *       400: { description: Validation failed, or the speciality key already exists, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, or the speciality key already exists", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const createSpeciality: RequestHandler = async (req: Request, res: Response, next: NextFunction) => {
 	const { manageApplicationErrors, manageAsyncOps, validateSchema, sanitizeBody, errorCode, encrypt, user } = req.context;

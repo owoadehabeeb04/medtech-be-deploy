@@ -45,7 +45,7 @@ const PurchaseSchema = Joi.object({ method: Joi.string().valid("wallet", "card",
  *                           consultant: { type: object, properties: { doctorId: { type: integer }, name: { type: string } } }
  *                     nextCursor: { type: string, nullable: true }
  *                     total: { type: integer, example: 9 }
- *       400: { description: Bad sort, doctorId or cursor, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Bad sort, doctorId or cursor", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const listHealthPackages: RequestHandler = async (req, res, next) => respond(req, res, next, HealthPackagesService.list(req.query as any), "H01");
 
@@ -89,7 +89,7 @@ export const getHealthPackage: RequestHandler = async (req, res, next) => respon
  *               method: { type: string, enum: [wallet, card, bank_transfer] }
  *     responses:
  *       200: { description: "wallet: { purchaseId, code, status, amountKobo, method, walletBalanceKobo }. card/bank_transfer: { purchaseId, reference, authorizationUrl, amountKobo, provider, method, expiresAt }" }
- *       400: { description: Bad method, own package, or no email for card/transfer, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Bad method, own package, or no email for card/transfer", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       402: { description: INSUFFICIENT_BALANCE, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: Package not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       409: { description: ALREADY_PURCHASED or NOT_PURCHASABLE, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }

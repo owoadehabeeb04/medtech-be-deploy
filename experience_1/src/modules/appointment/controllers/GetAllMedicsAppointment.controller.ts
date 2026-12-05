@@ -36,7 +36,7 @@ import { AppointmentService } from "../Appointment.service";
  *                 message: { type: string, example: "Success." }
  *                 data: { $ref: '#/components/schemas/AppointmentListResponse' }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
- *       403: { description: Forbidden — caller is not a doctor, or doctor onboarding is incomplete, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       403: { description: "Forbidden — caller is not a doctor, or doctor onboarding is incomplete", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const getAllMedicAppointments: RequestHandler = async (req: Request, res: Response, next: NextFunction) => {
 	const { manageApplicationErrors, manageAsyncOps, validateSchema, sanitizeBody, errorCode, encrypt, user } = req.context;

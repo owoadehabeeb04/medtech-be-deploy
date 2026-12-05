@@ -26,7 +26,7 @@ const withBookableDoctor = (run: (doctorId: number) => Promise<any>) => async (i
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
  *       - { in: query, name: from, required: true, schema: { type: string, example: "2026-12-07" }, description: Local date YYYY-MM-DD }
- *       - { in: query, name: to, required: true, schema: { type: string, example: "2026-12-13" }, description: Local date YYYY-MM-DD, not before from }
+ *       - { in: query, name: to, required: true, schema: { type: string, example: "2026-12-13" }, description: "Local date YYYY-MM-DD, not before from" }
  *     responses:
  *       200:
  *         description: Success
@@ -135,7 +135,7 @@ export const getConsultationTypes: RequestHandler = async (req, res, next) => re
  *     security: [{ bearerAuth: [] }]
  *     parameters:
  *       - { in: query, name: type, schema: { type: string, example: "dental" }, description: Consultation type key from GET /consultation-types }
- *       - { in: query, name: q, schema: { type: string }, description: Search by name, 2 to 60 characters }
+ *       - { in: query, name: q, schema: { type: string }, description: "Search by name, 2 to 60 characters" }
  *       - { in: query, name: sort, schema: { type: string, enum: [default, rating_desc, rating_asc, price_desc, price_asc] } }
  *       - { in: query, name: limit, schema: { type: integer, default: 20, maximum: 50 } }
  *       - { in: query, name: cursor, schema: { type: string } }
@@ -167,7 +167,7 @@ export const getConsultationTypes: RequestHandler = async (req, res, next) => re
  *                           isFavorite: { type: boolean }
  *                     nextCursor: { type: string, nullable: true }
  *                     total: { type: integer, example: 22 }
- *       400: { description: Bad sort, cursor, type or q, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Bad sort, cursor, type or q", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const listConsultants: RequestHandler = async (req, res, next) => respond(req, res, next, ConsultantsService.list(req.context.user.id, req.query as any), "C04");

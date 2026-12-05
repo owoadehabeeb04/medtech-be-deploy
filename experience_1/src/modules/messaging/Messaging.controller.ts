@@ -179,7 +179,7 @@ export const getMessages: RequestHandler = async (req, res, next) => {
  *     responses:
  *       201: { description: Sent, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { message: { $ref: '#/components/schemas/ChatMessage' }, duplicate: { type: boolean } } } } } } } }
  *       200: { description: Already sent (same clientId) }
- *       400: { description: Empty or too long message, bad clientId or attachment }
+ *       400: { description: "Empty or too long message, bad clientId or attachment" }
  *       403: { description: "CHAT_CLOSED (outside a consultation) or RECIPIENT_UNAVAILABLE" }
  *       404: { description: Conversation or attachment not found }
  *       409: { description: Attachment already sent }
@@ -264,7 +264,7 @@ export const unpin: RequestHandler = async (req, res, next) => respond(req, res,
  *           schema: { type: object, properties: { file: { type: string, format: binary }, durationSec: { type: integer } } }
  *     responses:
  *       201: { description: Uploaded, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { attachmentId: { type: string }, kind: { type: string }, url: { type: string }, name: { type: string }, mime: { type: string }, size: { type: integer }, durationSec: { type: integer, nullable: true } } } } } } } }
- *       400: { description: No file, or voice note too long }
+ *       400: { description: "No file, or voice note too long" }
  *       403: { description: CHAT_CLOSED }
  *       413: { description: File too large }
  *       415: { description: Unsupported file type }
