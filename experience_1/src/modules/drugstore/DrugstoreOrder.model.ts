@@ -89,8 +89,14 @@ export class DrugstoreOrder extends Model<DrugstoreOrder> {
 
 	@AllowNull(false)
 	@Default("pending")
-	@Column(DataType.ENUM("pending", "paid", "failed"))
-	declare paymentStatus: "pending" | "paid" | "failed";
+	@Column(DataType.ENUM("pending", "paid", "failed", "refunded", "partially_refunded"))
+	declare paymentStatus: "pending" | "paid" | "failed" | "refunded" | "partially_refunded";
+
+	// Total returned to the customer so far (naira). The refund records in drugstore_refunds are the source of truth.
+	@AllowNull(false)
+	@Default(0)
+	@Column(DataType.DECIMAL(12, 2))
+	declare refundedAmount: number;
 
 	@AllowNull(true)
 	@Column(DataType.DATE)

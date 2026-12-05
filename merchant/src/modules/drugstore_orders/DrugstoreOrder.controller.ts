@@ -265,7 +265,7 @@ export const listDrugstoreOrders = async (req: Request, res: Response, next: Nex
  * /api/v1/merchant/drugstore-orders/{orderId}/status:
  *   patch:
  *     summary: "Update drugstore order status"
- *     description: "Update an online drugstore order status. In-store sales use their dedicated cancel/return/refund endpoints."
+ *     description: "Update an online drugstore order status. In-store sales use their dedicated cancel/return/refund endpoints. A cancelled order stays cancelled and a delivered order cannot be cancelled (409). Cancelling puts the order's stock and discount use back by default (once per order); send restock=false when the goods are lost or damaged. If the customer paid in the app, they are refunded to their wallet automatically. The status is re-sent to the customer's service in the background until it is received."
  *     operationId: "merchant_patch_api_v1_merchant_drugstore_orders_orderId_status"
  *     tags: ["Drugstore Orders"]
  *     security: [{ bearerAuth: [] }]
@@ -381,9 +381,14 @@ export const updateDrugstoreOrderStatus = async (req: Request, res: Response, ne
       throw new HttpException(400, "Valid deliveryStatus is required");
     }
 
+    if (req.body?.restock !== undefined && typeof req.body.restock !== "boolean") {
+      throw new HttpException(400, "restock must be true or false");
+    }
+
     const data = await DrugstoreOrderService.updateDeliveryStatus(merchantId, orderId, {
       deliveryStatus,
       note: req.body?.note ? String(req.body.note) : undefined,
+      restock: req.body?.restock,
     });
 
     res.status(200);

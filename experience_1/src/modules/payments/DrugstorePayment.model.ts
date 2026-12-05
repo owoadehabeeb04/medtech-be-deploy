@@ -1,12 +1,12 @@
 import { AllowNull, Column, DataType, Default, Model, PrimaryKey, Table } from "sequelize-typescript";
 
-export type PaymentPurpose = "wallet_funding" | "order";
+export type PaymentPurpose = "wallet_funding" | "order" | "appointment" | "health_package";
 // pending   -> waiting for the customer / for Paga
 // success   -> terminal: the money was applied exactly once (see appliedAs)
 // expired   -> we gave up waiting; a payment that still arrives is credited to the wallet (late)
 // cancelled -> the order was cancelled before payment; a payment that still arrives is credited to the wallet (late)
 export type PaymentStatus = "pending" | "success" | "expired" | "cancelled";
-export type PaymentAppliedAs = "wallet_credit" | "order_paid";
+export type PaymentAppliedAs = "wallet_credit" | "order_paid" | "appointment_paid" | "package_paid";
 
 // One row per attempt to pay (a top-up, or one try at paying an order). It is saved BEFORE the payment link exists, so a payment
 // can never happen that we have no record of. Unique reference and the other indexes are created by the startup migration.

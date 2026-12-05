@@ -45,7 +45,7 @@ export const sweepPayments = async (now: Date = new Date()): Promise<SweepSummar
 			const check = await DrugstorePaymentService.check(payment);
 			if (check.state === "paid") {
 				const result = await DrugstorePaymentService.settle(payment.reference, { source: "sweeper", paidKobo: check.paidKobo });
-				if (result.outcome === "credited") summary.credited += 1;
+				if (result.outcome === "credited" || result.outcome === "order_paid" || result.outcome === "appointment_paid" || result.outcome === "package_paid") summary.credited += 1;
 			} else if (check.state === "waiting" && payment.status === "pending" && payment.expiresAt < now) {
 				if (await DrugstorePaymentService.expire(payment)) summary.expired += 1;
 			}
@@ -69,27 +69,4 @@ export const runSweeperOnce = async (sequelize: Sequelize): Promise<SweepSummary
 		if (!rows?.[0]?.locked) return null;
 		return sweepPayments();
 	});
-};
-
-export const scheduleSweeper = (sequelize: Sequelize): void => {
-	const cfg = applicationConfig.payments!;
-	if (!cfg.sweeperEnabled) {
-		console.log("[Sweeper] payment sweeper is switched off (PAYMENT_SWEEPER_ENABLED=false)");
-		return;
-	}
-	console.log(`[Sweeper] payment sweeper scheduled every ${Math.round(cfg.sweeperIntervalMs / 1000)}s`);
-	let running = false;
-	const tick = async () => {
-		if (running) return;
-		running = true;
-		try {
-			const summary = await runSweeperOnce(sequelize);
-			if (summary && (summary.credited || summary.expired || summary.errors)) console.log("[Sweeper]", summary);
-		} catch (error) {
-			console.error("[Sweeper] run failed:", (error as Error).message);
-		} finally {
-			running = false;
-		}
-	};
-	setInterval(tick, cfg.sweeperIntervalMs).unref();
 };

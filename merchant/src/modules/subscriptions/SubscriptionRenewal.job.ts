@@ -379,26 +379,3 @@ export const runRenewalJobOnce = async (sequelize: Sequelize, now: Date = new Da
     return runRenewalJob(now);
   });
 };
-
-export const scheduleRenewalJob = (sequelize: Sequelize): void => {
-  const cfg = applicationConfig.subscriptions;
-  if (!cfg.jobEnabled) return;
-  let running = false;
-  const tick = async () => {
-    if (running) return;
-    running = true;
-    try {
-      const summary = await runRenewalJobOnce(sequelize);
-      if (summary && (summary.reminded || summary.charged || summary.pastDue || summary.expired || summary.renewedByCharge || summary.chargesFailed || summary.errors)) {
-        console.log("[Renewal]", summary);
-      }
-    } catch (error) {
-      console.error("[Renewal] run failed:", (error as Error).message);
-    } finally {
-      running = false;
-    }
-  };
-  setInterval(tick, cfg.jobIntervalMs).unref();
-  setTimeout(tick, 30 * 1000).unref();
-  console.log(`[Renewal] subscription job scheduled every ${Math.round(cfg.jobIntervalMs / 1000)}s`);
-};

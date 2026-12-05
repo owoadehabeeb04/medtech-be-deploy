@@ -1,5 +1,4 @@
 import express from "express";
-import { scheduleSweeper } from "../modules/payments/PaymentSweeper";
 import { Application } from "express";
 import { bootstrapRequestContext } from "./context";
 import routes from "./routes";
@@ -10,7 +9,8 @@ import redisInit, { closeRedis } from "../utils/redisInit";
 import handleApplicationResponses from "./responseContext";
 import rateLimit from "express-rate-limit";
 import eventListeners from "../observers/user.observer";
-import { startDrugstoreSyncWorker, stopDrugstoreSyncWorker } from "../modules/drugstore/DrugstoreSync.worker";
+import { startExperienceJobs } from "./jobs";
+import type { JobsRuntime } from "@medtech/utils";
 const timezone = "Africa/Lagos";
 process.env.TZ = timezone;
 
@@ -84,12 +84,21 @@ export const startServer = async (): Promise<void> => {
 		server.once("listening", resolve);
 		server.once("error", reject);
 	});
+	// Background jobs (payment sweeper, order sync to pharmacies, daily reconciliation) run on BullMQ. Started in the background so a slow or
+	// missing Redis never delays the server; without Redis they fall back to timers. In the combined container they wait for the parent's
+	// "start-workers" message, as the order sync worker always did.
+	let jobs: JobsRuntime | null = null;
+	const beginJobs = () => {
+		void startExperienceJobs(requestContext.sequelize)
+			.then((runtime) => { jobs = runtime; })
+			.catch((error) => console.error("[Jobs] could not start:", (error as Error).message));
+	};
 	if (process.env.COMBINED_DEPLOYMENT === "true" && process.send) {
 		process.on("message", (message: any) => {
-			if (message?.type === "start-workers") startDrugstoreSyncWorker();
+			if (message?.type === "start-workers") beginJobs();
 		});
 	} else {
-		startDrugstoreSyncWorker();
+		beginJobs();
 	}
 	let stopping = false;
 	const shutdown = async () => {
@@ -98,7 +107,7 @@ export const startServer = async (): Promise<void> => {
 		const deadline = setTimeout(() => process.exit(1), 20000);
 		try {
 			await new Promise<void>((resolve) => server.close(() => resolve()));
-			await stopDrugstoreSyncWorker();
+			if (jobs) await jobs.close();
 			await closeRedis();
 			await requestContext.sequelize.close();
 			clearTimeout(deadline);
@@ -110,7 +119,5 @@ export const startServer = async (): Promise<void> => {
 	process.once("SIGTERM", () => void shutdown());
 	process.once("SIGINT", () => void shutdown());
 	console.log(`Server started on ${serverPort}`);
-	// Checks pending Paga payments whose webhook never arrived
-	scheduleSweeper(requestContext.sequelize);
 	process.send?.({ type: "ready" });
 };

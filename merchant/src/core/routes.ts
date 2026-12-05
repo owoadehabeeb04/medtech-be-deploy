@@ -26,6 +26,8 @@ import PagaPayoutWebhookController from "../modules/payments/PagaPayoutWebhook.c
 import { authMiddleware } from "../middlewares/Auth.Middleware";
 import { ownerOnly } from "../middlewares/permission.middleware";
 import drugstoreInternalRouter from "../modules/drugstore_internal/DrugstoreInternal.route";
+import reconciliationRouter from "../modules/reconciliation/Reconciliation.route";
+import jobsRouter from "../modules/jobs/Jobs.route";
 import { internalAuthMiddleware } from "../middlewares/internal-auth.middleware";
 import { internalRateLimiter } from "../middlewares/rate-limit.middleware";
 import drugstoreAnalyticsRouter from "../modules/drugstore_orders/DrugstoreAnalytics.route";
@@ -89,6 +91,9 @@ export default function (app: Application) {
 	apiRouter.use("/in-store-sales", authMiddleware, inStoreSaleRouter);
 	apiRouter.use("/drugstore-prescriptions", authMiddleware, drugstorePrescriptionRouter);
 	apiRouter.use("/internal/drugstore", internalAuthMiddleware, internalRateLimiter, drugstoreInternalRouter);
+	// Admin read-only reports, protected by the internal signature until the admin login exists
+	apiRouter.use("/internal/reconciliation", internalAuthMiddleware, internalRateLimiter, reconciliationRouter);
+	apiRouter.use("/internal/jobs", internalAuthMiddleware, internalRateLimiter, jobsRouter);
 
 	app.use("/api/v1/merchant", apiRouter);
 }

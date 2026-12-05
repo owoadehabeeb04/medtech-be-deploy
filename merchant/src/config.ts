@@ -55,6 +55,19 @@ export const applicationConfig = {
     password: process.env.REDIS_PASSWORD || "",
   },
   
+  // Background jobs run on BullMQ (Redis). With no Redis they fall back to in-process timers (see utils/src/jobs).
+  jobs: {
+    enabled: process.env.JOBS_ENABLED !== "false",
+    // Environments that share one Redis must use different prefixes
+    prefix: process.env.JOBS_PREFIX || "medtech",
+    redis: {
+      url: process.env.REDIS_URL || "",
+      host: process.env.REDIS_HOST || "",
+      port: parseInt(process.env.REDIS_PORT || "6379", 10),
+      password: process.env.REDIS_PASSWORD || "",
+    },
+  },
+
   rateLimitOptions: {
     duration: parseInt(process.env.RATE_LIMIT_DURATION || "60000", 10),
     maxRequestsPerMinute: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS || "100", 10),
@@ -193,6 +206,12 @@ export const applicationConfig = {
   },
 
   // Withdrawals (payouts from a merchant's wallet to their bank account)
+  reconciliation: {
+    // The daily report runs once this hour (Africa/Lagos, 0-23) has passed; a critical finding emails OPS_ALERT_EMAIL if set
+    enabled: process.env.RECONCILIATION_ENABLED !== "false",
+    hour: process.env.RECONCILIATION_HOUR !== undefined && process.env.RECONCILIATION_HOUR !== "" && Number.isInteger(Number(process.env.RECONCILIATION_HOUR)) ? Math.min(Math.max(Number(process.env.RECONCILIATION_HOUR), 0), 23) : 2,
+    checkIntervalMs: (Number(process.env.RECONCILIATION_CHECK_INTERVAL_MINUTES) || 10) * 60 * 1000,
+  },
   withdrawals: {
     // "paga" (default) or "paystack" (emergency fallback)
     provider: (process.env.PAYMENT_PROVIDER_WITHDRAWALS || process.env.PAYMENT_PROVIDER || "paga").toLowerCase(),

@@ -535,6 +535,98 @@ export class DrugstoreInternalService {
     await discount.update({ usageCount: discount.usageCount + 1 }, { transaction });
   }
 
+  /**
+   * The customer cancelled an order they had paid for, before the pharmacy started on it. Called by the customer's service, safe to repeat.
+   * - never reflected here -> {found:false}: nothing to cancel (the customer's side stops the send itself)
+   * - still "pending" -> cancelled, the stock goes back on the shelf and the discount use is given back, all in one transaction
+   * - already cancelled -> {alreadyCancelled:true}: the same answer as success, so a retry after a lost reply works
+   * - picked up, on its way or delivered -> 409, the order is already in motion and cannot be cancelled here
+   */
+  static async cancelOrderForCustomer(payload: { sourceOrderId?: string; reason?: string | null }) {
+    const sourceOrderId = String(payload?.sourceOrderId || "").trim();
+    if (!/^[0-9a-f-]{36}$/i.test(sourceOrderId)) {
+      throw new HttpException(400, "sourceOrderId is required");
+    }
+    const sequelize = DrugstoreOrder.sequelize;
+    if (!sequelize) throw new HttpException(500, "Database not initialized");
+
+    return sequelize.transaction(async (transaction) => {
+      const order = await DrugstoreOrder.findOne({ where: { sourceOrderId, isInstoreSales: false }, transaction, lock: true });
+      if (!order) return { found: false, cancelled: false, alreadyCancelled: false, merchantOrderId: null as string | null };
+      if (order.deliveryStatus === "cancelled") {
+        return { found: true, cancelled: true, alreadyCancelled: true, merchantOrderId: order.id };
+      }
+      if (order.deliveryStatus !== "pending") {
+        throw new HttpException(409, "The pharmacy has already started on this order, so it can no longer be cancelled");
+      }
+
+      const items = await DrugstoreOrderItem.findAll({ where: { orderId: order.id }, transaction });
+      await this.restoreStock(order.merchantId, items, transaction);
+      await this.releaseDiscountUsage(order.merchantId, order.discountId, transaction);
+
+      const now = new Date().toISOString();
+      await order.update(
+        {
+          deliveryStatus: "cancelled",
+          status: "cancelled",
+          metadata: {
+            ...(order.metadata || {}),
+            cancelledBy: "customer",
+            cancelReason: payload.reason || null,
+            restockedAt: now,
+            lastDeliveryStatusChange: { from: "pending", to: "cancelled", note: payload.reason || "Cancelled by the customer", changedAt: now },
+          },
+        },
+        { transaction }
+      );
+      return { found: true, cancelled: true, alreadyCancelled: false, merchantOrderId: order.id };
+    });
+  }
+
+  /**
+   * Put a cancelled order's stock (and discount use) back, ONCE. Used when the pharmacy itself cancels (restock by default) and by the
+   * customer-cancel path's rule. Returns false if this order was already restocked. Call inside the transaction that cancels the order,
+   * with the order row already locked.
+   */
+  static async restockOrderOnce(order: DrugstoreOrder, transaction: Transaction): Promise<boolean> {
+    const meta = (order.metadata || {}) as Record<string, any>;
+    if (meta.restockedAt) return false;
+    const items = await DrugstoreOrderItem.findAll({ where: { orderId: order.id }, transaction });
+    await this.restoreStock(order.merchantId, items, transaction);
+    await this.releaseDiscountUsage(order.merchantId, order.discountId, transaction);
+    return true;
+  }
+
+  /** Put the quantities of a cancelled order back. A product that no longer exists is skipped (nothing to restock). */
+  private static async restoreStock(merchantId: string, items: DrugstoreOrderItem[], transaction: Transaction) {
+    const ids = [...new Set(items.map((item) => item.merchantProductId))];
+    if (ids.length === 0) return;
+    const products = await Product.findAll({ where: { merchantId, id: { [Op.in]: ids } }, transaction, lock: true });
+    const settings = await MerchantSettings.findOne({ where: { merchantId }, transaction });
+    const lowStockThreshold = settings?.storePreferences?.lowStockThreshold || 10;
+    const byId = new Map(products.map((product) => [product.id, product]));
+    for (const item of items) {
+      const product = byId.get(item.merchantProductId);
+      if (!product) continue;
+      const newInventory = product.inventory + Number(item.quantity);
+      await product.update(
+        {
+          inventory: newInventory,
+          status: this.resolveProductStatus(newInventory, lowStockThreshold),
+          purchaseCount: Math.max(0, product.purchaseCount - Number(item.quantity)),
+        },
+        { transaction }
+      );
+    }
+  }
+
+  private static async releaseDiscountUsage(merchantId: string, discountId: string | null | undefined, transaction: Transaction) {
+    if (!discountId) return;
+    const discount = await Discount.findOne({ where: { id: discountId, merchantId }, transaction, lock: true });
+    if (!discount) return;
+    await discount.update({ usageCount: Math.max(0, discount.usageCount - 1) }, { transaction });
+  }
+
   static async reflectPaidOrder(payload: ReflectOrderPayload) {
     if (!payload.sourceOrderId || !payload.sourceSyncKey || !payload.paymentReference) {
       throw new HttpException(400, "sourceOrderId, sourceSyncKey and paymentReference are required");

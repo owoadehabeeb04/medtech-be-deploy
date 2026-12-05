@@ -8,8 +8,8 @@ import { applicationConfig } from "../config";
 import handleApplicationResponses from "./responseContext";
 import { publicRateLimiter } from "../middlewares/rate-limit.middleware";
 import { scheduleBankCodeMigration } from "../service/Payments/BankCodeMigration";
-import { scheduleSweeper } from "../modules/payments/PaymentSweeper";
-import { scheduleRenewalJob } from "../modules/subscriptions/SubscriptionRenewal.job";
+import { startMerchantJobs } from "./jobs";
+import type { JobsRuntime } from "@medtech/utils";
 
 const timezone = applicationConfig.timezone;
 process.env.TZ = timezone;
@@ -66,6 +66,7 @@ export const startServer = async (): Promise<void> => {
 		server.once("listening", resolve);
 		server.once("error", reject);
 	});
+	let jobs: JobsRuntime | null = null;
 	let stopping = false;
 	const shutdown = async () => {
 		if (stopping) return;
@@ -73,6 +74,7 @@ export const startServer = async (): Promise<void> => {
 		const deadline = setTimeout(() => process.exit(1), 20000);
 		try {
 			await new Promise<void>((resolve) => server.close(() => resolve()));
+			if (jobs) await jobs.close();
 			await requestContext.sequelize.close();
 			clearTimeout(deadline);
 			process.exit(0);
@@ -85,8 +87,10 @@ export const startServer = async (): Promise<void> => {
 	console.log(`Server started on ${serverPort}`);
 	// One-time Paystack -> Paga bank code conversion; runs in the background and records when it has finished
 	scheduleBankCodeMigration(requestContext.sequelize);
-	// Checks pending Paga payments whose webhook never arrived
-	scheduleSweeper(requestContext.sequelize);
-	scheduleRenewalJob(requestContext.sequelize);
+	// Background jobs (payment sweeper, subscription renewals, order status re-send, daily reconciliation) run on BullMQ. Started in the
+	// background so a slow or missing Redis never delays the server; without Redis they fall back to timers.
+	void startMerchantJobs(requestContext.sequelize)
+		.then((runtime) => { jobs = runtime; })
+		.catch((error) => console.error("[Jobs] could not start:", (error as Error).message));
 	process.send?.({ type: "ready" });
 };

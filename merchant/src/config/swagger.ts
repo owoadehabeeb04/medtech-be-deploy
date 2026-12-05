@@ -408,7 +408,8 @@ const options: swaggerJsdoc.Options = {
           required: ["deliveryStatus"],
           properties: {
             deliveryStatus: { type: "string", enum: ["pending", "picked_up", "in_transit", "delivered", "cancelled"], example: "in_transit" },
-            note: { type: "string", description: "Optional status note." },
+            note: { type: "string", description: "Optional status note (shown to the customer as the reason when cancelling)." },
+            restock: { type: "boolean", description: "Only used when cancelling. Default true: the order's stock and discount use go back. Send false when the goods are lost or damaged.", default: true },
           },
         },
         ValidateInternalDiscountRequest: {

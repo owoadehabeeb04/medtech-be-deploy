@@ -23,6 +23,7 @@ import { RefreshToken } from "../modules/refresh_tokens/RefreshToken.model";
 import { Plan } from "../modules/subscriptions/Plan.model";
 import { Subscription } from "../modules/subscriptions/Subscription.model";
 import { SubscriptionMandate } from "../modules/subscriptions/SubscriptionMandate.model";
+import { ReconciliationReport } from "../modules/reconciliation/ReconciliationReport.model";
 import { ScheduledPlanChange } from "../modules/subscriptions/ScheduledPlanChange.model";
 import { Wallet } from "../modules/wallet/Wallet.model";
 import { Transaction } from "../modules/transactions/Transaction.model";
@@ -57,7 +58,7 @@ const connection = async (): Promise<Sequelize> => {
 		define: {
 			underscored: true,
 		},
-		models: [Merchant, MerchantVerification, StoreDetails, PaymentDetails, MerchantSettings, MerchantDeviceToken, Product, Discount, ProductCategory, RefreshToken, Plan, Subscription, SubscriptionMandate, ScheduledPlanChange, Wallet, Transaction, DrugstoreOrder, DrugstoreOrderItem, PharmacyReview, StaffAccount, MerchantRole, MerchantMember, MerchantInvitation, MerchantAuditLog, PaymentWebhookEvent, IdempotencyKey, UnmatchedPayment],
+		models: [Merchant, MerchantVerification, StoreDetails, PaymentDetails, MerchantSettings, MerchantDeviceToken, Product, Discount, ProductCategory, RefreshToken, Plan, Subscription, SubscriptionMandate, ScheduledPlanChange, Wallet, Transaction, DrugstoreOrder, DrugstoreOrderItem, PharmacyReview, StaffAccount, MerchantRole, MerchantMember, MerchantInvitation, MerchantAuditLog, PaymentWebhookEvent, IdempotencyKey, UnmatchedPayment, ReconciliationReport],
 	});
 
 	try {

@@ -1274,9 +1274,14 @@ export const getPrescriptionById: RequestHandler = async (req, res, next) => {
  *       per pharmacy simultaneously, so merchantId picks which one to check out (required if more
  *       than one is active; inferred if exactly one is). fulfillmentMethod delivery (default)
  *       requires a delivery address and computes a delivery fee; pickup skips both. paymentMethod
- *       wallet/card-with-savedCardId resolve immediately (no redirect); card/bank_transfer without
- *       a saved card initialize a Paystack transaction requiring a follow-up confirm call;
- *       pay_in_store (pickup only) stays pending until the pharmacy confirms payment at pickup.
+ *       wallet resolves immediately (no redirect). card and bank_transfer create the order as
+ *       pending and return payment.authorizationUrl (a Paga checkout link, card-only or
+ *       transfer-only to match the method): redirect the customer there, then call the confirm
+ *       endpoint with payment.reference; Paga also notifies the server, so the order is paid even
+ *       if the app never calls confirm. Saved cards are not available on Paga (a request with
+ *       savedCardId gets 400). A Paystack fallback exists for new orders only
+ *       (PAYMENT_PROVIDER_ORDERS=paystack). pay_in_store (pickup only) stays pending until the
+ *       pharmacy confirms payment at pickup.
  *       If any cart item requires it, an approved prescription is required regardless of method.
  *     tags: [Drugstore]
  *     security: [{ bearerAuth: [] }]
@@ -1325,7 +1330,8 @@ export const createOrder: RequestHandler = async (req, res, next) => {
  * /api/v1/main/drugstore/orders/{orderId}/payment/confirm:
  *   post:
  *     summary: Confirm an order's payment
- *     description: Verifies the transaction against Paystack and compares the verified amount to the order total before marking the order paid. Idempotent — confirming an already-paid order with the same reference returns 200 rather than erroring.
+ *     description: >
+ *       Asks Paga (for EXP-OD- references; older drg_ references still go to Paystack) whether the payment went through and compares the paid amount to the order total before marking the order paid. Idempotent — confirming an already-paid order with the same reference returns 200 rather than erroring. 202 means Paga has not confirmed yet (not a failure): ask again every few seconds; the order is paid automatically once Paga confirms. If the order was cancelled before the money arrived, the money is added to the customer's wallet and the 200 message says so.
  *     tags: [Drugstore]
  *     security: [{ bearerAuth: [] }]
  *     parameters:
@@ -1348,11 +1354,13 @@ export const createOrder: RequestHandler = async (req, res, next) => {
  *               properties:
  *                 message: { type: string, example: "Payment confirmed and order queued for merchant sync" }
  *                 data: { $ref: '#/components/schemas/DrugstoreOrderResponse' }
- *       400: { description: "Payment not successful, or verified amount does not match the order total", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       202: { description: "Paga has not confirmed the payment yet (data.status is pending or expired). Not a failure; nothing is lost.", content: { application/json: { schema: { type: object, properties: { message: { type: string }, data: { type: object, properties: { status: { type: string, enum: [pending, expired] }, orderId: { type: string }, reference: { type: string } } } } } } } }
+ *       400: { description: "Payment not successful, or verified amount does not match the order total (Paystack orders)", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Authentication required, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Forbidden — caller must be a consumer or doctor, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
- *       404: { description: Order not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
- *       409: { description: "Order already paid with a different payment reference", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       404: { description: Order or payment not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       409: { description: "The amount paid differs from the order total (not applied, our team is notified), or the order was already paid with a different payment reference", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       503: { description: "Payments are temporarily unavailable. Safe to retry.", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const confirmOrderPayment: RequestHandler = async (req, res, next) => {
 	const userId = getUserId(req);
@@ -1393,7 +1401,7 @@ export const confirmOrderPayment: RequestHandler = async (req, res, next) => {
  *         schema: { type: integer, default: 20 }
  *       - name: paymentStatus
  *         in: query
- *         schema: { type: string, enum: [pending, paid, failed] }
+ *         schema: { type: string, enum: [pending, paid, failed, refunded, partially_refunded] }
  *       - name: deliveryStatus
  *         in: query
  *         schema: { type: string, enum: [pending, picked_up, in_transit, delivered, cancelled] }
@@ -1489,7 +1497,12 @@ export const getOrderById: RequestHandler = async (req, res, next) => {
  * /api/v1/main/drugstore/orders/{orderId}/cancel:
  *   post:
  *     summary: Cancel an order
- *     description: Only unpaid, unsynced orders can be cancelled. Idempotent — cancelling an already-cancelled order returns 200 rather than erroring.
+ *     description: >
+ *       Cancels an order. An unpaid order is simply cancelled. An order already paid through the app (card, bank transfer or wallet) can be
+ *       cancelled until the pharmacy starts on it: the pharmacy's copy is cancelled and the stock put back, then the FULL amount is refunded
+ *       to the customer's wallet (200, message says so). Pay-in-store orders have no refund. If the pharmacy already started (picked up, on
+ *       its way) the answer is 409 or 400 and nothing changes. If the pharmacy cannot be reached the answer is 503 and nothing changes; try
+ *       again. Safe to repeat: cancelling an already-cancelled or already-refunded order returns 200 and never refunds twice.
  *     tags: [Drugstore]
  *     security: [{ bearerAuth: [] }]
  *     parameters:
@@ -1511,10 +1524,12 @@ export const getOrderById: RequestHandler = async (req, res, next) => {
  *               properties:
  *                 message: { type: string, example: "Order cancelled successfully" }
  *                 data: { $ref: '#/components/schemas/DrugstoreOrderResponse' }
- *       400: { description: Only unpaid and unsynced orders can be cancelled, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "The pharmacy already started on the order, or it cannot be cancelled in its current state", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Authentication required, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Forbidden — caller must be a consumer or doctor, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: Order not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       409: { description: The pharmacy already started on the order (nothing changed), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       503: { description: The pharmacy could not be reached (nothing changed; safe to try again), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const cancelOrder: RequestHandler = async (req, res, next) => {
 	const userId = getUserId(req);
@@ -1653,7 +1668,9 @@ export const reviewPrescriptionForMerchant: RequestHandler = async (req, res, ne
  *       of deliveryStatus/paymentStatus. paymentStatus=paid is only accepted for pay_in_store
  *       orders (confirming in-person payment at pickup) and re-triggers the same merchant sync
  *       pipeline every other paid order goes through. Idempotent — resyncing the same status
- *       returns 200 without re-applying it.
+ *       returns 200 without re-applying it. When the pharmacy cancels an order the customer had paid for,
+ *       the full amount is refunded to the customer's wallet automatically (once; repeats never refund twice).
+ *       A cancelled order cannot change status again, and a delivered order cannot be cancelled (409).
  *     tags: [Drugstore Internal]
  *     security: [{ internalAuth: [] }]
  *     requestBody:
@@ -1674,6 +1691,7 @@ export const reviewPrescriptionForMerchant: RequestHandler = async (req, res, ne
  *       400: { description: "sourceOrderId/merchantOrderId or deliveryStatus/paymentStatus missing, or paymentStatus=paid sent for a non-pay_in_store order", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Missing or invalid internal signature headers, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: Order not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       409: { description: "The order was cancelled (it cannot change again) or is delivered (it cannot be cancelled here)", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const syncMerchantOrderStatus: RequestHandler = async (req, res, next) => {
 	const [error, result] = await req.context.manageAsyncOps(DrugstoreService.syncMerchantOrderStatus(req.body));

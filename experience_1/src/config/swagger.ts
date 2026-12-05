@@ -1148,7 +1148,7 @@ const options: swaggerJsdoc.Options = {
 				CreateOrderRequest: {
 					type: "object",
 					required: ["paymentMethod"],
-					description: "Checks out one of the caller's active carts — a caller can hold one active cart per pharmacy simultaneously, so merchantId picks which one (required if more than one is active; inferred if exactly one is). card/bank_transfer initialize a Paystack transaction and require a follow-up call to /orders/{orderId}/payment/confirm. wallet debits the caller's drugstore wallet immediately — no confirm step needed. pay_in_store (pickup only) stays pending until the pharmacy confirms payment. Delivery orders require a delivery address; pickup orders skip it. If the cart's items require it, an approved prescription is required regardless of method.",
+					description: "Checks out one of the caller's active carts — a caller can hold one active cart per pharmacy simultaneously, so merchantId picks which one (required if more than one is active; inferred if exactly one is). card/bank_transfer create a pending order and return a Paga checkout link (payment.authorizationUrl, card-only or transfer-only); redirect the customer there, then call /orders/{orderId}/payment/confirm with payment.reference (Paga also notifies the server, so the order is paid even if confirm is never called). Saved cards are not available on Paga (savedCardId gets 400). wallet debits the caller's drugstore wallet immediately — no confirm step needed. pay_in_store (pickup only) stays pending until the pharmacy confirms payment. Delivery orders require a delivery address; pickup orders skip it. If the cart's items require it, an approved prescription is required regardless of method.",
 					properties: {
 						paymentMethod: { type: "string", enum: ["card", "bank_transfer", "wallet", "pay_in_store"], example: "card" },
 						fulfillmentMethod: { type: "string", enum: ["delivery", "pickup"], default: "delivery" },
@@ -1165,7 +1165,7 @@ const options: swaggerJsdoc.Options = {
 				},
 				CreateOrderResponse: {
 					type: "object",
-					description: "The payment sub-object shape depends on paymentMethod: card/bank_transfer without a saved card return a Paystack reference/authorizationUrl to redirect to; wallet and saved-card payments resolve immediately and return { method, status: \"paid\" } instead.",
+					description: "The payment sub-object shape depends on paymentMethod: card/bank_transfer return a Paga reference (EXP-OD-…), authorizationUrl and expiresAt to redirect to; wallet payments resolve immediately and return { method, status: \"paid\" } instead.",
 					properties: {
 						order: { $ref: "#/components/schemas/DrugstoreOrderResponse" },
 						payment: {
@@ -1187,7 +1187,7 @@ const options: swaggerJsdoc.Options = {
 				ConfirmOrderPaymentRequest: {
 					type: "object",
 					required: ["paymentReference"],
-					description: "Verifies the transaction against Paystack and compares the verified amount to the order total before marking the order paid. Idempotent — confirming an already-paid order with the same reference returns 200 rather than erroring.",
+					description: "Asks Paga (EXP-OD- references; older drg_ references still go to Paystack) whether the payment went through and compares the paid amount to the order total before marking the order paid. Idempotent — confirming an already-paid order returns 200. 202 means Paga has not confirmed yet (not a failure; ask again in a few seconds, the order is paid automatically once Paga confirms). 409 means the amount differs (not applied). If the order was cancelled before the money arrived, the money is added to the wallet and the message says so.",
 					properties: {
 						paymentReference: { type: "string", minLength: 4, maxLength: 120 },
 						providerStatus: { type: "string", enum: ["paid", "failed"] },
@@ -1195,7 +1195,7 @@ const options: swaggerJsdoc.Options = {
 				},
 				CancelOrderRequest: {
 					type: "object",
-					description: "Only unpaid, unsynced orders can be cancelled. Idempotent — cancelling an already-cancelled order returns 200 rather than erroring.",
+					description: "Cancels an order. An unpaid order is simply cancelled. An order already paid through the app can be cancelled until the pharmacy starts on it: the pharmacy's copy is cancelled and the stock put back, then the FULL amount is refunded to the customer's wallet. 409 or 400 if the pharmacy already started; 503 if the pharmacy cannot be reached (nothing changes, try again). Safe to repeat.",
 					properties: { reason: { type: "string", maxLength: 500 } },
 				},
 				DrugstoreOrderResponse: {
@@ -1210,7 +1210,8 @@ const options: swaggerJsdoc.Options = {
 						statusHistory: { type: "array", items: { type: "object", properties: { status: { type: "string" }, note: { type: "string", nullable: true }, createdAt: { type: "string", format: "date-time" } } } },
 						serviceCharge: { type: "number", description: "Snapshot of the service charge in NGN. Zero for orders created before this fee was introduced." },
 						totalAmount: { type: "number", description: "Subtotal plus VAT, delivery and service charge, minus discount." },
-						paymentStatus: { type: "string", enum: ["pending", "paid", "failed"] },
+						paymentStatus: { type: "string", enum: ["pending", "paid", "failed", "refunded", "partially_refunded"], description: "refunded / partially_refunded: money was returned to the customer's wallet (see refundedAmount and the order status history)." },
+						refundedAmount: { type: "number", description: "Total returned to the customer so far, in naira." },
 						deliveryStatus: { type: "string", enum: ["pending", "picked_up", "in_transit", "delivered", "cancelled"] },
 						createdAt: { type: "string", format: "date-time" },
 					},
@@ -1236,7 +1237,7 @@ const options: swaggerJsdoc.Options = {
 				},
 				InternalOrderStatusSyncRequest: {
 					type: "object",
-					description: "Called only by the merchant service (internalAuth). Exactly one of sourceOrderId/merchantOrderId must be supplied to identify the order, and at least one of deliveryStatus/paymentStatus. Idempotent — resyncing the same status returns 200 without re-applying it. paymentStatus=paid is only accepted for pay_in_store orders (the pharmacy confirming in-person payment) and re-triggers the merchant sync pipeline just like any other paid order.",
+					description: "Called only by the merchant service (internalAuth). Exactly one of sourceOrderId/merchantOrderId must be supplied to identify the order, and at least one of deliveryStatus/paymentStatus. Idempotent — resyncing the same status returns 200 without re-applying it. When the pharmacy cancels an order the customer had paid for (card, bank transfer or wallet), the full amount is refunded to the customer's wallet automatically, once, and recorded in the refund records; a repeated cancel never refunds twice. A cancelled order cannot change status again and a delivered order cannot be cancelled (409). paymentStatus=paid is only accepted for pay_in_store orders (the pharmacy confirming in-person payment) and re-triggers the merchant sync pipeline just like any other paid order.",
 					properties: {
 						sourceOrderId: { type: "string", format: "uuid" },
 						merchantOrderId: { type: "string", format: "uuid" },

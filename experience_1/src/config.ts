@@ -92,10 +92,54 @@ export type Configuration = {
 		timeoutMs: number;
 		checkoutUrl: string;
 		checkoutVerifyUrl: string;
+		// Business API (bank list, name check, payouts to doctors). Separate keys from Checkout.
+		businessPrincipal: string;
+		businessCredentials: string;
+		businessUrl: string;
+		bankListCacheMs: number;
+		nameLookupAmountKobo: number;
+	};
+	finance?: {
+		// Hours between a consultation being completed and the doctor being able to withdraw that money
+		earningsHoldHours: number;
+		// The bank account name must match the doctor's own name
+		requireNameMatch: boolean;
+		// Wallet top-up limits, in kobo
+		topUpMinKobo: number;
+		topUpMaxKobo: number;
+		topUpPresetsKobo: number[];
+		// A payout still pending after this many minutes is flagged
+		payoutStuckMinutes: number;
+	};
+	jobs?: {
+		enabled: boolean;
+		prefix: string;
+	};
+	reconciliation?: {
+		enabled: boolean;
+		hour: number;
+		checkIntervalMs: number;
+		opsAlertEmail: string;
+	};
+	appointments?: {
+		timezone: string;
+		slotMinutes: number;
+		minLeadMinutes: number;
+		maxAdvanceDays: number;
+		holdMinutes: number;
+		serviceChargeBps: number;
+		doctorResponseHours: number;
+		doctorResponseCutoffMinutes: number;
+		patientFullRefundHours: number;
+		patientPartialRefundHours: number;
+		patientRescheduleMinHours: number;
+		patientRescheduleMax: number;
+		startEarlyMinutes: number;
 	};
 	payments?: {
 		publicBaseUrl: string;
 		walletFundingProvider: string;
+		orderPaymentProvider: string;
 		// Where Paga sends the customer's browser after paying; the page there lets them return to the app
 		returnUrl: string;
 		appDeepLink: string;
@@ -198,6 +242,53 @@ export const applicationConfig: Configuration = {
 		// Optional overrides of the Checkout hosts (local tests against a fake Paga)
 		checkoutUrl: process.env.PAGA_CHECKOUT_URL || "",
 		checkoutVerifyUrl: process.env.PAGA_CHECKOUT_VERIFY_URL || "",
+		businessPrincipal: process.env.PAGA_BUSINESS_PRINCIPAL || "",
+		businessCredentials: process.env.PAGA_BUSINESS_CREDENTIALS || "",
+		businessUrl: process.env.PAGA_BUSINESS_URL || "",
+		bankListCacheMs: (Number(process.env.PAGA_BANK_LIST_CACHE_MINUTES) || 60) * 60 * 1000,
+		nameLookupAmountKobo: Number(process.env.PAGA_NAME_LOOKUP_AMOUNT_KOBO) || 10000,
+	},
+	finance: {
+		earningsHoldHours: process.env.FINANCE_EARNINGS_HOLD_HOURS !== undefined && process.env.FINANCE_EARNINGS_HOLD_HOURS !== "" && Number.isFinite(Number(process.env.FINANCE_EARNINGS_HOLD_HOURS)) ? Math.max(Number(process.env.FINANCE_EARNINGS_HOLD_HOURS), 0) : 24,
+		requireNameMatch: process.env.FINANCE_REQUIRE_NAME_MATCH !== "false",
+		topUpMinKobo: Number(process.env.WALLET_TOPUP_MIN_KOBO) || 10000,
+		topUpMaxKobo: Number(process.env.WALLET_TOPUP_MAX_KOBO) || 100000000,
+		topUpPresetsKobo: [500000, 1000000, 1500000, 2000000, 5000000, 10000000],
+		payoutStuckMinutes: Number(process.env.FINANCE_PAYOUT_STUCK_MINUTES) || 30,
+	},
+	// Background jobs run on BullMQ (Redis, see the redis block above). With no Redis they fall back to in-process timers.
+	jobs: {
+		enabled: process.env.JOBS_ENABLED !== "false",
+		// Environments that share one Redis must use different prefixes
+		prefix: process.env.JOBS_PREFIX || "medtech",
+	},
+	reconciliation: {
+		// The daily report runs once this hour (Africa/Lagos, 0-23) has passed; a critical finding emails OPS_ALERT_EMAIL if set
+		enabled: process.env.RECONCILIATION_ENABLED !== "false",
+		hour: Number.isInteger(Number(process.env.RECONCILIATION_HOUR)) && process.env.RECONCILIATION_HOUR !== undefined && process.env.RECONCILIATION_HOUR !== "" ? Math.min(Math.max(Number(process.env.RECONCILIATION_HOUR), 0), 23) : 2,
+		checkIntervalMs: (Number(process.env.RECONCILIATION_CHECK_INTERVAL_MINUTES) || 10) * 60 * 1000,
+		opsAlertEmail: process.env.OPS_ALERT_EMAIL || "",
+	},
+	appointments: {
+		// Wall-clock availability is read in this zone unless a doctor has their own
+		timezone: process.env.APPOINTMENT_TIMEZONE || "Africa/Lagos",
+		slotMinutes: Number(process.env.APPOINTMENT_SLOT_MINUTES) || 60,
+		// Nobody can book a time that is closer than this, or further away than maxAdvanceDays
+		minLeadMinutes: Number(process.env.APPOINTMENT_MIN_LEAD_MINUTES) || 120,
+		maxAdvanceDays: Number(process.env.APPOINTMENT_MAX_ADVANCE_DAYS) || 60,
+		// How long a slot is held for a patient who is paying
+		holdMinutes: Number(process.env.APPOINTMENT_HOLD_MINUTES) || 15,
+		// Service charge on top of the doctor's rate, in basis points (750 = 7.5%). The doctor earns the full rate.
+		serviceChargeBps: process.env.APPOINTMENT_SERVICE_CHARGE_BPS !== undefined && process.env.APPOINTMENT_SERVICE_CHARGE_BPS !== "" ? Number(process.env.APPOINTMENT_SERVICE_CHARGE_BPS) : 750,
+		// The doctor must accept within this many hours of payment, or this many minutes before the slot, whichever is sooner
+		doctorResponseHours: Number(process.env.APPOINTMENT_DOCTOR_RESPONSE_HOURS) || 12,
+		doctorResponseCutoffMinutes: Number(process.env.APPOINTMENT_DOCTOR_RESPONSE_CUTOFF_MINUTES) || 120,
+		// Patient cancels this many hours before the slot or earlier: everything back. Later but before patientPartialRefundHours of lead: fee back, service charge kept.
+		patientFullRefundHours: Number(process.env.APPOINTMENT_FULL_REFUND_HOURS) || 24,
+		patientPartialRefundHours: Number(process.env.APPOINTMENT_PARTIAL_REFUND_HOURS) || 2,
+		patientRescheduleMinHours: Number(process.env.APPOINTMENT_RESCHEDULE_MIN_HOURS) || 12,
+		patientRescheduleMax: Number(process.env.APPOINTMENT_RESCHEDULE_MAX) || 2,
+		startEarlyMinutes: Number(process.env.APPOINTMENT_START_EARLY_MINUTES) || 15,
 	},
 	payments: (() => {
 		const publicBaseUrl = (process.env.PUBLIC_BASE_URL || process.env.BASE_API_URL || "http://localhost:6200").replace(/\/+$/, "");
@@ -206,6 +297,8 @@ export const applicationConfig: Configuration = {
 			publicBaseUrl,
 			// "paga" (default) or "paystack" (emergency fallback for NEW wallet top-ups)
 			walletFundingProvider: (process.env.PAYMENT_PROVIDER_WALLET_FUNDING || process.env.PAYMENT_PROVIDER || "paga").toLowerCase(),
+			// "paga" (default) or "paystack" (emergency fallback for NEW order payments by card or bank transfer)
+			orderPaymentProvider: (process.env.PAYMENT_PROVIDER_ORDERS || process.env.PAYMENT_PROVIDER || "paga").toLowerCase(),
 			returnUrl: process.env.PAYMENT_RETURN_URL || publicBaseUrl + "/api/v1/main/payments/return",
 			appDeepLink: process.env.MOBILE_APP_DEEP_LINK || "",
 			// Follows Paga's own window for a transfer account (about 30 minutes) unless Paga gives an expiry
