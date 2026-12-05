@@ -185,7 +185,7 @@ export const rescheduleDoctorAppointment: RequestHandler = async (req, res, next
  *     responses:
  *       200: { description: "{ appointmentId, status: in_progress }" }
  *       404: { description: Not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
- *       409: { description: NOT_CONFIRMED, TOO_EARLY or TOO_LATE, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       409: { description: "NOT_CONFIRMED, TOO_EARLY or TOO_LATE", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const startAppointment: RequestHandler = async (req, res, next) => respond(req, res, next, AppointmentDoctorService.start(me(req), id(req)), "D07");
 

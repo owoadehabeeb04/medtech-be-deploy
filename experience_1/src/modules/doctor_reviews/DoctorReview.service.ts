@@ -6,6 +6,7 @@ import { UserProfile } from "../user_profile/UserProfile.model";
 import { User } from "../users/User.model";
 import { CreateDoctorReviewDTO, CreateDoctorReviewReplyDTO, GetDoctorReviewsQueryDTO } from "./DoctorReview.dto";
 import { DoctorReview } from "./DoctorReview.model";
+import { DoctorNotificationsService } from "../notifications/DoctorNotifications.service";
 import { DoctorReviewReply } from "./DoctorReviewReply.model";
 import { DoctorReviewStat } from "./DoctorReviewStat.model";
 
@@ -160,6 +161,11 @@ export class DoctorReviewService {
 					reviewerAvatarUrl: this.buildReviewerAvatarUrl(patient, patientProfile),
 				},
 				{ transaction }
+			);
+
+			await DoctorNotificationsService.create(
+				{ doctorId: appointment.medicId, type: "new_review", title: `You have a new review from ${review.reviewerDisplayName || "a patient"}`, dedupeKey: `review:${review.id}`, appointmentId, actorName: review.reviewerDisplayName, actorImage: review.reviewerAvatarUrl },
+				transaction
 			);
 
 			const stat = await this.updateReviewStatOnCreate(appointment.medicId, data.rating, transaction);

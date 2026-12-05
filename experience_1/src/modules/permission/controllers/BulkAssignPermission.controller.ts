@@ -27,7 +27,7 @@ import { PermissionService } from "../Permission.service";
  *               properties:
  *                 message: { type: string, example: "Bulk permissions assigned successfully" }
  *                 data: { $ref: '#/components/schemas/BulkAssignPermissionResponse' }
- *       400: { description: Validation failed, no assignments provided, or invalid permission IDs, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, no assignments provided, or invalid permission IDs", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: One or more user types not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */

@@ -1,6 +1,7 @@
 import swaggerJsdoc from "swagger-jsdoc";
 import * as path from "path";
 import { applicationConfig } from "../config";
+import { enrichSpec } from "./swagger-enrich";
 
 const srcPath = path.join(process.cwd(), "src");
 
@@ -10,8 +11,24 @@ const options: swaggerJsdoc.Options = {
 		info: {
 			title: "Experience 1 API",
 			version: "1.0.0",
-			description:
-				"API documentation for the Experience 1 backend service — consumer and doctor auth, onboarding, appointments, and the drugstore (pharmacy ordering) flow.",
+			description: [
+				"Mobile and web backend for QuickMedic: consumer and doctor accounts, consultations and appointments, doctor finances, the patient wallet, chat, and the drugstore.",
+				"",
+				"## Conventions (apply to every endpoint)",
+				"- **Base path** `/api/v1/main`. Send `Authorization: Bearer <accessToken>` on every endpoint with a padlock. Tokens come from `/auth/login` and friends, and are renewed with `/auth/refresh-token`.",
+				"- **Success** answers `{ message, data }` (some list endpoints add paging fields inside `data`). **Failure** answers `ErrorResponse`: `{ message, errorCode, statusCode, errors? }`. `errors` appears only for validation failures (400) and maps each bad field to a reason. Chat errors also carry `data.code`, a stable word such as `CHAT_CLOSED` to branch on.",
+				"- **Status codes**: 400 invalid input or a rule was broken, 401 missing/expired token, 403 wrong account type or not allowed, 404 not found (also used for things that belong to someone else, so ids cannot be probed), 409 conflict with current state, 413 file too big, 415 unsupported file type, 429 too many requests, 500 unexpected.",
+				"- **Money** is always an integer in **kobo** (1 naira = 100 kobo) unless a field is explicitly described as naira (drugstore catalogue prices).",
+				"- **Dates and times** are ISO-8601 in UTC (`2026-12-05T10:00:00.000Z`). Show them in Africa/Lagos time. Calendar days used for weeks, months and availability are Lagos days.",
+				"- **Paging** uses an opaque `cursor`: pass back the `nextCursor` you received; `null` means the end. Do not build cursors yourself. Chat history pages by message `id` (`before` / `after`).",
+				"- **Retries**: where an endpoint takes an `Idempotency-Key` header (withdrawals, payments) or a `clientId` (chat messages), sending the same value again never repeats the action.",
+				"",
+				"## Real-time chat (Socket.IO, not shown as paths below)",
+				"Connect to the server root with `transports: ['websocket']` and `auth: { token: <accessToken> }`. Refused with `UNAUTHORIZED`, `TOKEN_EXPIRED`, `FORBIDDEN` or `TOO_MANY_CONNECTIONS` (5 per person).",
+				"- **Send to server**: `message:send {conversationId, clientId, kind?, body?, attachmentId?}`, `message:read {conversationId, upToId?}`, `typing:start|typing:stop {conversationId}`, `presence:foreground|presence:background`, `presence:ping` (every 25 s). Each of the first two takes an ack callback that receives the same `{status, code, message, data}` as the matching REST call. At most 30 sends per 10 s.",
+				"- **Receive from server**: `message:new` (a `ChatMessage`), `conversation:updated {conversationId, unread, lastMessagePreview, lastMessageAt}`, `read {conversationId, readerId, upToId}`, `typing {conversationId, userId, typing}`, `auth:expired` (refresh the token and reconnect).",
+				"- The socket is a fast path only; everything is saved first. After any reconnect call `GET /messages/conversations/{id}/messages?after=<newest id you have>` to catch up. See the **Messaging** tag.",
+			].join("\n"),
 			contact: {
 				name: "QuickMedic Support",
 				email: "support@quickmedic.com",
@@ -676,7 +693,7 @@ const options: swaggerJsdoc.Options = {
 					type: "object",
 					required: ["amountNgn", "durationMinutes"],
 					properties: {
-						amountNgn: { type: "number", exclusiveMinimum: 0, example: 5000 },
+						amountNgn: { type: "number", minimum: 0, exclusiveMinimum: true, example: 5000 },
 						durationMinutes: { type: "number", minimum: 1, example: 30 },
 					},
 				},
@@ -693,7 +710,7 @@ const options: swaggerJsdoc.Options = {
 								required: ["title", "amountNgn", "durationDays"],
 								properties: {
 									title: { type: "string", minLength: 1, maxLength: 150, example: "Monthly Follow-up" },
-									amountNgn: { type: "number", exclusiveMinimum: 0, example: 15000 },
+									amountNgn: { type: "number", minimum: 0, exclusiveMinimum: true, example: 15000 },
 									durationDays: { type: "number", minimum: 1, example: 30 },
 									sortOrder: { type: "number", minimum: 0 },
 								},
@@ -775,7 +792,7 @@ const options: swaggerJsdoc.Options = {
 					description: "multipart/form-data. coverImage (image/jpeg|jpg|png|webp, max 1 file) and attachment (pdf/doc/docx, max 1 file) are both optional file fields alongside these text fields.",
 					properties: {
 						title: { type: "string", minLength: 1, maxLength: 150, example: "Full Body Checkup" },
-						priceNgn: { type: "number", exclusiveMinimum: 0, example: 25000 },
+						priceNgn: { type: "number", minimum: 0, exclusiveMinimum: true, example: 25000 },
 						description: { type: "string", minLength: 1, maxLength: 5000, example: "Comprehensive checkup including bloodwork and imaging." },
 						coverImage: { type: "string", format: "binary" },
 						attachment: { type: "string", format: "binary" },
@@ -786,7 +803,7 @@ const options: swaggerJsdoc.Options = {
 					description: "multipart/form-data, all fields optional — at least one field or file must be supplied.",
 					properties: {
 						title: { type: "string", minLength: 1, maxLength: 150 },
-						priceNgn: { type: "number", exclusiveMinimum: 0 },
+						priceNgn: { type: "number", minimum: 0, exclusiveMinimum: true },
 						description: { type: "string", minLength: 1, maxLength: 5000 },
 						coverImage: { type: "string", format: "binary" },
 						attachment: { type: "string", format: "binary" },
@@ -1304,7 +1321,7 @@ const options: swaggerJsdoc.Options = {
 					type: "object",
 					required: ["amountNgn"],
 					properties: {
-						amountNgn: { type: "number", exclusiveMinimum: 0, example: 5000 },
+						amountNgn: { type: "number", minimum: 0, exclusiveMinimum: true, example: 5000 },
 					},
 				},
 				WalletFundingInitResponse: {
@@ -1380,6 +1397,18 @@ const options: swaggerJsdoc.Options = {
 			{ name: "Drugstore", description: "Consumer-facing pharmacy ordering: catalog, cart, prescriptions, and checkout." },
 			{ name: "Drugstore Internal", description: "Service-to-service endpoints called only by the merchant backend (HMAC-signed, not user-authenticated)." },
 			{ name: "Drugstore Wallet", description: "Drugstore wallet balance/funding and saved cards, used as payment methods at checkout." },
+			{ name: "Doctor Home", description: "Doctor Home screen: dashboard, analytics charts and the global search." },
+			{ name: "Doctor Notifications", description: "The doctor's notification bell: list, unread count and mark as read. The same entries are sent as push notifications." },
+			{ name: "Doctor Finances", description: "Doctor earnings, wallet balance, transaction history and bank withdrawals." },
+			{ name: "Doctor Appointments", description: "The doctor's side of consultations: requests, accept/decline, reschedule, cancel, start, complete, and the schedule." },
+			{ name: "Doctor Availability", description: "Weekly working hours and date-specific overrides that decide which slots patients can book." },
+			{ name: "Consultants", description: "Patient-facing doctor discovery: search, profiles, reviews and favourites." },
+			{ name: "Health Packages", description: "Patient-facing health packages: browse, purchase and use." },
+			{ name: "Wallet", description: "The patient's wallet balance and transactions (the same balance used for appointments and the drugstore)." },
+			{ name: "Messaging", description: "Doctor-patient chat. REST for lists, history, sending, reading, pins, attachments and push devices; real-time delivery over Socket.IO (see the API description)." },
+			{ name: "Admin Jobs", description: "Internal: run or inspect background jobs (signed service calls only)." },
+			{ name: "Admin Reconciliation", description: "Internal: payment reconciliation reports (signed service calls only)." },
+			{ name: "Home", description: "Patient Home screen data." },
 			{ name: "Payments", description: "Public payment endpoints used by Paga: the payment notification (webhook) and the page the customer returns to after paying." },
 		],
 	},
@@ -1396,4 +1425,8 @@ for (const [schemaName, schema] of Object.entries(experienceSchemas)) {
 	}
 }
 
-export const swaggerSpec = swaggerJsdoc(options) as any;
+/** What the JSDoc comments say, before anything is filled in (used to regenerate swagger-samples.ts) */
+export const rawSwaggerSpec = swaggerJsdoc(options) as any;
+
+/** What the API serves: the same, with response schemas, examples and standard errors filled in where comments left gaps */
+export const swaggerSpec = enrichSpec(JSON.parse(JSON.stringify(rawSwaggerSpec)));

@@ -74,7 +74,7 @@ const handleAuthResponse = async (
  *             required: [idToken, role]
  *             additionalProperties: false
  *             properties:
- *               idToken: { type: string, maxLength: 16384, description: Firebase ID token, not a Google access token }
+ *               idToken: { type: string, maxLength: 16384, description: "Firebase ID token, not a Google access token" }
  *               role: { type: string, enum: [consumer, customer, doctor, medic] }
  *               registration:
  *                 type: object
@@ -89,7 +89,7 @@ const handleAuthResponse = async (
  *       200: { description: Usual authentication response or requiresRegistration with verified email and role }
  *       201: { description: Account registered; usual authentication response with incomplete onboarding }
  *       400: { description: Invalid request or missing doctor medical license number }
- *       401: { description: Invalid, expired, revoked, disabled, unverified, non-Google token or incorrect local role }
+ *       401: { description: "Invalid, expired, revoked, disabled, unverified, non-Google token or incorrect local role" }
  *       403: { description: Local account inactive or suspended }
  *       409: { description: Account email or phone conflicts }
  *       429: { description: Too many sign-in requests }
@@ -123,7 +123,7 @@ export const googleLogin: RequestHandler = async (req, res, next) => {
  *               properties:
  *                 message: { type: string, example: "OTP has been sent successfully." }
  *                 data: { $ref: '#/components/schemas/OtpSessionResponse' }
- *       400: { description: Validation failed, doctor role rejected, or an account already exists for this email/phone, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, doctor role rejected, or an account already exists for this email/phone", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       500: { description: OTP email delivery failed, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const requestSignupOtp: RequestHandler = async (req, res, next) => {
@@ -155,7 +155,7 @@ export const requestSignupOtp: RequestHandler = async (req, res, next) => {
  *               properties:
  *                 message: { type: string, example: "Your account has been created successfully." }
  *                 data: { $ref: '#/components/schemas/AuthResponse' }
- *       400: { description: Validation failed, or an account already exists for this email/phone, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Validation failed, or an account already exists for this email/phone", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const register: RequestHandler = async (req, res, next) => {
 	const { validateSchema } = req.context;
@@ -185,7 +185,7 @@ export const register: RequestHandler = async (req, res, next) => {
  *               properties:
  *                 message: { type: string, example: "OTP verified successfully." }
  *                 data: { $ref: '#/components/schemas/OtpVerifiedResponse' }
- *       400: { description: Session not found, wrong purpose, expired, already used, superseded, or the OTP itself is invalid/expired, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Session not found, wrong purpose, expired, already used, superseded, or the OTP itself is invalid/expired", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const verifySignupOtp: RequestHandler = async (req, res, next) => {
 	const { validateSchema } = req.context;
@@ -216,7 +216,7 @@ export const verifySignupOtp: RequestHandler = async (req, res, next) => {
  *               properties:
  *                 message: { type: string, example: "OTP has been sent successfully." }
  *                 data: { $ref: '#/components/schemas/OtpSessionResponse' }
- *       400: { description: Session not found, wrong purpose, expired, already used, or superseded, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Session not found, wrong purpose, expired, already used, or superseded", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       500: { description: OTP email delivery failed, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const resendSignupOtp: RequestHandler = async (req, res, next) => {
@@ -248,7 +248,7 @@ export const resendSignupOtp: RequestHandler = async (req, res, next) => {
  *               properties:
  *                 message: { type: string, example: "Your account has been created successfully." }
  *                 data: { $ref: '#/components/schemas/AuthResponse' }
- *       400: { description: Session not verified/expired/not found, passwords do not match, submitted email doesn't match the verified session email, or an account already exists, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Session not verified/expired/not found, passwords do not match, submitted email doesn't match the verified session email, or an account already exists", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const completeSignup: RequestHandler = async (req, res, next) => {
 	const { validateSchema } = req.context;
@@ -279,9 +279,9 @@ export const completeSignup: RequestHandler = async (req, res, next) => {
  *               properties:
  *                 message: { type: string, example: "Login successful." }
  *                 data: { $ref: '#/components/schemas/AuthResponse' }
- *       401: { description: Invalid email/password, or role does not match the account, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       401: { description: "Invalid email/password, or role does not match the account", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Account is inactive, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
- *       404: { description: No account found for this email, or no auth record found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       404: { description: "No account found for this email, or no auth record found", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const login: RequestHandler = async (req, res, next) => {
 	const { validateSchema } = req.context;
@@ -311,7 +311,7 @@ export const login: RequestHandler = async (req, res, next) => {
  *               properties:
  *                 message: { type: string, example: "Token refreshed successfully." }
  *                 data: { $ref: '#/components/schemas/AuthResponse' }
- *       401: { description: Invalid, expired, or mismatched refresh token, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       401: { description: "Invalid, expired, or mismatched refresh token", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: User not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const refreshToken: RequestHandler = async (req, res, next) => {
@@ -373,7 +373,7 @@ export const requestForgotPasswordOtp: RequestHandler = async (req, res, next) =
  *               properties:
  *                 message: { type: string, example: "OTP verified successfully." }
  *                 data: { $ref: '#/components/schemas/OtpVerifiedResponse' }
- *       400: { description: Session not found, wrong purpose, expired, already used, superseded, or the OTP itself is invalid/expired, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Session not found, wrong purpose, expired, already used, superseded, or the OTP itself is invalid/expired", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const verifyForgotPasswordOtp: RequestHandler = async (req, res, next) => {
 	const { validateSchema } = req.context;
@@ -403,7 +403,7 @@ export const verifyForgotPasswordOtp: RequestHandler = async (req, res, next) =>
  *               properties:
  *                 message: { type: string, example: "OTP has been sent successfully." }
  *                 data: { $ref: '#/components/schemas/OtpSessionResponse' }
- *       400: { description: Session not found, wrong purpose, expired, already used, or superseded, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Session not found, wrong purpose, expired, already used, or superseded", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       500: { description: OTP email delivery failed, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const resendForgotPasswordOtp: RequestHandler = async (req, res, next) => {
@@ -433,7 +433,7 @@ export const resendForgotPasswordOtp: RequestHandler = async (req, res, next) =>
  *             schema:
  *               type: object
  *               properties: { message: { type: string, example: "Password reset successful." } }
- *       400: { description: Session not verified/expired/not found, or passwords do not match, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Session not verified/expired/not found, or passwords do not match", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: User or auth record not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  */
 export const resetPassword: RequestHandler = async (req, res, next) => {
@@ -522,7 +522,7 @@ export const me: RequestHandler = async (req, res, next) => {
  *               properties:
  *                 message: { type: string, example: "Password changed successfully" }
  *                 data: { $ref: '#/components/schemas/AuthResponse' }
- *       400: { description: Old password incorrect, or new password matches the old one, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ *       400: { description: "Old password incorrect, or new password matches the old one", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Forbidden — caller is not a doctor, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: User or auth record not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
