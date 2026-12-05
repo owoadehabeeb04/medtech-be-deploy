@@ -125,6 +125,66 @@ export const CHECKS: Check[] = [
 		rows: `SELECT id, reference, status, error, created_at FROM drugstore_payment_webhook_events
 			WHERE (status = 'failed' AND created_at > now() - interval '24 hours') OR (status = 'received' AND signature_valid = true AND created_at < now() - interval '1 hour')`,
 	},
+	// ---- consultations (appointments) and health packages ----
+	{
+		code: "appointment_paid_without_payment",
+		severity: "critical",
+		title: "An appointment says it was paid, but no matching successful payment exists",
+		explain: "The appointment holds paid money, but its payment record is missing, not successful, or for a different amount.",
+		rows: `SELECT a.id AS appointment_id, a.booking_code, a.status, a.paid_kobo, a.payment_id FROM appointments a
+			WHERE COALESCE(a.paid_kobo, 0) > 0
+			AND NOT EXISTS (SELECT 1 FROM drugstore_payments p WHERE p.id = a.payment_id AND p.purpose = 'appointment' AND p.status = 'success' AND p.amount_kobo = a.paid_kobo)`,
+	},
+	{
+		code: "appointment_refund_exceeds_paid",
+		severity: "critical",
+		title: "An appointment was refunded more than it cost",
+		explain: "The money returned for this appointment is more than was paid for it.",
+		rows: `SELECT a.id AS appointment_id, a.booking_code, a.paid_kobo, a.refunded_kobo FROM appointments a WHERE COALESCE(a.refunded_kobo, 0) > COALESCE(a.paid_kobo, 0)`,
+	},
+	{
+		code: "appointment_refund_records_mismatch",
+		severity: "critical",
+		title: "An appointment's refunded amount differs from its refund records",
+		explain: "The 'refunded so far' on the appointment does not equal the sum of its refund records.",
+		rows: `SELECT a.id AS appointment_id, a.booking_code, COALESCE(a.refunded_kobo, 0) AS appointment_says_kobo, COALESCE(s.total, 0)::bigint AS records_say_kobo
+			FROM appointments a
+			LEFT JOIN (SELECT appointment_id, SUM(amount_kobo) AS total FROM drugstore_refunds WHERE appointment_id IS NOT NULL AND status IN ('completed','pending_external') GROUP BY appointment_id) s ON s.appointment_id = a.id
+			WHERE a.ends_at IS NOT NULL AND COALESCE(a.refunded_kobo, 0) <> COALESCE(s.total, 0)`,
+	},
+	{
+		code: "appointment_not_refunded",
+		severity: "critical",
+		title: "A paid appointment ended through no fault of the patient but was not fully refunded",
+		explain: "The consultant declined or cancelled it, or nobody answered, and the patient has not got everything back (allowing 10 minutes for a refund in progress).",
+		rows: `SELECT a.id AS appointment_id, a.booking_code, a.status, a.cancelled_by, a.paid_kobo, COALESCE(a.refunded_kobo, 0) AS refunded_kobo, a.updated_at FROM appointments a
+			WHERE COALESCE(a.paid_kobo, 0) > 0 AND COALESCE(a.refunded_kobo, 0) < a.paid_kobo AND a.updated_at < now() - interval '10 minutes'
+			AND (a.status = 'declined' OR (a.status = 'cancelled' AND a.cancelled_by IN ('doctor', 'system')))`,
+	},
+	{
+		code: "appointment_request_overdue",
+		severity: "warning",
+		title: "A paid request was not answered or declined on time",
+		explain: "The consultant's time to answer has long passed, yet the request is still waiting. The automatic decline job may not be running.",
+		rows: `SELECT a.id AS appointment_id, a.booking_code, a.paid_at, a.schedule_date FROM appointments a
+			WHERE a.status = 'pending' AND a.paid_at IS NOT NULL
+			AND LEAST(a.paid_at + make_interval(hours => ${Number(applicationConfig.appointments?.doctorResponseHours) || 12}), a.schedule_date - make_interval(mins => ${Number(applicationConfig.appointments?.doctorResponseCutoffMinutes) || 120})) < now() - interval '30 minutes'`,
+	},
+	{
+		code: "appointment_hold_stuck",
+		severity: "warning",
+		title: "An unpaid hold was never released",
+		explain: "A booking has waited for payment more than an hour past its hold time. The hold release job may not be running.",
+		rows: `SELECT a.id AS appointment_id, a.booking_code, a.hold_expires_at FROM appointments a WHERE a.status = 'awaiting_payment' AND a.hold_expires_at < now() - interval '1 hour'`,
+	},
+	{
+		code: "package_paid_without_payment",
+		severity: "critical",
+		title: "A health package purchase says it was paid, but no matching successful payment exists",
+		explain: "The purchase is marked paid, but its payment record is missing, not successful, or for a different amount.",
+		rows: `SELECT u.id AS purchase_id, u.code, u.amount_kobo, u.payment_id FROM health_package_purchases u
+			WHERE u.status = 'paid' AND NOT EXISTS (SELECT 1 FROM drugstore_payments p WHERE p.id = u.payment_id AND p.purpose = 'health_package' AND p.status = 'success' AND p.amount_kobo = u.amount_kobo)`,
+	},
 ];
 
 const num = (value: unknown) => Number(value ?? 0);

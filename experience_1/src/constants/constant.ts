@@ -5,6 +5,8 @@ export enum USER_STATUS {
 }
 
 export enum APPOINTMENT_STATUS {
+	// Slot held for a patient who has not paid yet (expires, see appointments.holdMinutes)
+	AWAITING_PAYMENT = "awaiting_payment",
 	PENDING = "pending",
 	CONFIRMED = "confirmed",
 	CANCELLED = "cancelled",
@@ -12,7 +14,12 @@ export enum APPOINTMENT_STATUS {
 	IN_PROGRESS = "in_progress",
 	COMPLETED = "completed",
 	NO_SHOW = "no_show",
+	DECLINED = "declined",
+	EXPIRED = "expired",
 }
+
+// Statuses that occupy the doctor's time (the database refuses two of these at the same time for one doctor)
+export const ACTIVE_APPOINTMENT_STATUSES = ["awaiting_payment", "pending", "confirmed", "checked_in", "in_progress"] as const;
 
 export enum USER_TYPE {
 	CUSTOMER = "customer",

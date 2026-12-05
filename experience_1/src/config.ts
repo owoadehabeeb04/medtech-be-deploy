@@ -103,6 +103,21 @@ export type Configuration = {
 		checkIntervalMs: number;
 		opsAlertEmail: string;
 	};
+	appointments?: {
+		timezone: string;
+		slotMinutes: number;
+		minLeadMinutes: number;
+		maxAdvanceDays: number;
+		holdMinutes: number;
+		serviceChargeBps: number;
+		doctorResponseHours: number;
+		doctorResponseCutoffMinutes: number;
+		patientFullRefundHours: number;
+		patientPartialRefundHours: number;
+		patientRescheduleMinHours: number;
+		patientRescheduleMax: number;
+		startEarlyMinutes: number;
+	};
 	payments?: {
 		publicBaseUrl: string;
 		walletFundingProvider: string;
@@ -222,6 +237,27 @@ export const applicationConfig: Configuration = {
 		hour: Number.isInteger(Number(process.env.RECONCILIATION_HOUR)) && process.env.RECONCILIATION_HOUR !== undefined && process.env.RECONCILIATION_HOUR !== "" ? Math.min(Math.max(Number(process.env.RECONCILIATION_HOUR), 0), 23) : 2,
 		checkIntervalMs: (Number(process.env.RECONCILIATION_CHECK_INTERVAL_MINUTES) || 10) * 60 * 1000,
 		opsAlertEmail: process.env.OPS_ALERT_EMAIL || "",
+	},
+	appointments: {
+		// Wall-clock availability is read in this zone unless a doctor has their own
+		timezone: process.env.APPOINTMENT_TIMEZONE || "Africa/Lagos",
+		slotMinutes: Number(process.env.APPOINTMENT_SLOT_MINUTES) || 60,
+		// Nobody can book a time that is closer than this, or further away than maxAdvanceDays
+		minLeadMinutes: Number(process.env.APPOINTMENT_MIN_LEAD_MINUTES) || 120,
+		maxAdvanceDays: Number(process.env.APPOINTMENT_MAX_ADVANCE_DAYS) || 60,
+		// How long a slot is held for a patient who is paying
+		holdMinutes: Number(process.env.APPOINTMENT_HOLD_MINUTES) || 15,
+		// Service charge on top of the doctor's rate, in basis points (750 = 7.5%). The doctor earns the full rate.
+		serviceChargeBps: process.env.APPOINTMENT_SERVICE_CHARGE_BPS !== undefined && process.env.APPOINTMENT_SERVICE_CHARGE_BPS !== "" ? Number(process.env.APPOINTMENT_SERVICE_CHARGE_BPS) : 750,
+		// The doctor must accept within this many hours of payment, or this many minutes before the slot, whichever is sooner
+		doctorResponseHours: Number(process.env.APPOINTMENT_DOCTOR_RESPONSE_HOURS) || 12,
+		doctorResponseCutoffMinutes: Number(process.env.APPOINTMENT_DOCTOR_RESPONSE_CUTOFF_MINUTES) || 120,
+		// Patient cancels this many hours before the slot or earlier: everything back. Later but before patientPartialRefundHours of lead: fee back, service charge kept.
+		patientFullRefundHours: Number(process.env.APPOINTMENT_FULL_REFUND_HOURS) || 24,
+		patientPartialRefundHours: Number(process.env.APPOINTMENT_PARTIAL_REFUND_HOURS) || 2,
+		patientRescheduleMinHours: Number(process.env.APPOINTMENT_RESCHEDULE_MIN_HOURS) || 12,
+		patientRescheduleMax: Number(process.env.APPOINTMENT_RESCHEDULE_MAX) || 2,
+		startEarlyMinutes: Number(process.env.APPOINTMENT_START_EARLY_MINUTES) || 15,
 	},
 	payments: (() => {
 		const publicBaseUrl = (process.env.PUBLIC_BASE_URL || process.env.BASE_API_URL || "http://localhost:6200").replace(/\/+$/, "");

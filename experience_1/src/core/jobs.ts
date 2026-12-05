@@ -3,6 +3,9 @@ import { Sequelize } from "sequelize-typescript";
 import { applicationConfig } from "../config";
 import { runSweeperOnce } from "../modules/payments/PaymentSweeper";
 import { runReconciliationIfDue } from "../modules/payments/Reconciliation.job";
+import { DoctorDirectoryService } from "../modules/consultants/DoctorDirectory.service";
+import { declineUnansweredRequests, expireStaleHolds } from "../modules/appointment/AppointmentJobs";
+import { sendPendingAppointmentEmails } from "../modules/appointment/AppointmentNotifier";
 import { DrugstoreService } from "../modules/drugstore/Drugstore.service";
 
 let runtime: JobsRuntime | null = null;
@@ -50,6 +53,20 @@ export const experienceJobs = (sequelize: Sequelize): JobDefinition[] => {
 			},
 		});
 	}
+
+	// Consultations: unpaid holds, requests the consultant never answered, and the emails that tell people about both
+	jobs.push(
+		{ name: "appointment-holds", everyMs: 60 * 1000, run: async () => ({ expired: await expireStaleHolds() }) },
+		{ name: "appointment-request-timeout", everyMs: 2 * 60 * 1000, run: async () => ({ ...(await declineUnansweredRequests()) }) },
+		{ name: "appointment-notifier", everyMs: 20 * 1000, run: async () => ({ ...(await sendPendingAppointmentEmails()) }) }
+	);
+
+	// Safety net for the consultant list: rebuilds every doctor's row, so nothing stays wrong for long even if a refresh was missed
+	jobs.push({
+		name: "doctor-directory-rebuild",
+		everyMs: 15 * 60 * 1000,
+		run: async () => ({ rows: await DoctorDirectoryService.refreshAll() }),
+	});
 
 	return jobs;
 };

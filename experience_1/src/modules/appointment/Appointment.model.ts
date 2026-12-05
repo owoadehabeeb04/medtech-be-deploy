@@ -35,11 +35,106 @@ export class Appointment extends Model<Appointment> {
 
 	@Default(APPOINTMENT_STATUS.PENDING)
 	@Column(DataType.ENUM(...Object.values(APPOINTMENT_STATUS)))
-	declare status: APPOINTMENT_STATUS; //APPOINTMENT_STATUS
+	// a plain string in code (the values are APPOINTMENT_STATUS); the database column is the enum
+	declare status: string;
 
 	@AllowNull(true)
 	@Column(DataType.STRING)
 	declare consultationType: string;
+
+	// ---- booking flow (null on appointments created before payment existed) ----
+	// Short public reference the patient and doctor quote (RTU4T5)
+	@AllowNull(true)
+	@Column(DataType.STRING(8))
+	declare bookingCode: string | null;
+
+	@AllowNull(true)
+	@Column(DataType.DATE)
+	declare endsAt: Date | null;
+
+	@AllowNull(true)
+	@Column(DataType.INTEGER)
+	declare durationMinutes: number | null;
+
+	// "self" | "dependent" | "pet"
+	@AllowNull(true)
+	@Column(DataType.STRING(12))
+	declare patientKind: string | null;
+
+	@AllowNull(true)
+	@Column(DataType.JSONB)
+	declare symptoms: string[] | null;
+
+	@AllowNull(true)
+	@Column(DataType.INTEGER)
+	declare rateKobo: number | null;
+
+	@AllowNull(true)
+	@Column(DataType.INTEGER)
+	declare serviceChargeKobo: number | null;
+
+	@AllowNull(true)
+	@Column(DataType.INTEGER)
+	declare totalKobo: number | null;
+
+	// How much was actually paid and how much of it has gone back (kobo)
+	@AllowNull(true)
+	@Column(DataType.INTEGER)
+	declare paidKobo: number | null;
+
+	@AllowNull(true)
+	@Column(DataType.INTEGER)
+	declare refundedKobo: number | null;
+
+	@AllowNull(true)
+	@Column(DataType.UUID)
+	declare paymentId: string | null;
+
+	@AllowNull(true)
+	@Column(DataType.DATE)
+	declare holdExpiresAt: Date | null;
+
+	@AllowNull(true)
+	@Column(DataType.DATE)
+	declare paidAt: Date | null;
+
+	@AllowNull(true)
+	@Column(DataType.DATE)
+	declare acceptedAt: Date | null;
+
+	@AllowNull(true)
+	@Column(DataType.DATE)
+	declare declinedAt: Date | null;
+
+	@AllowNull(true)
+	@Column(DataType.DATE)
+	declare cancelledAt: Date | null;
+
+	// "patient" | "doctor" | "system"
+	@AllowNull(true)
+	@Column(DataType.STRING(10))
+	declare cancelledBy: string | null;
+
+	@AllowNull(true)
+	@Column(DataType.STRING(40))
+	declare cancelReasonCode: string | null;
+
+	@AllowNull(true)
+	@Column(DataType.TEXT)
+	declare cancelReasonNote: string | null;
+
+	@AllowNull(true)
+	@Column(DataType.INTEGER)
+	declare rescheduleCount: number | null;
+
+	@AllowNull(true)
+	@Column(DataType.DATE)
+	declare startedAt: Date | null;
+
+	@AllowNull(true)
+	@Column(DataType.DATE)
+	declare completedAt: Date | null;
+
 	@BelongsTo(() => ConsultationType, { foreignKey: "consultationType", targetKey: "key", onDelete: "SET NULL" })
 	declare consultationTypeDetails: ConsultationType;
 

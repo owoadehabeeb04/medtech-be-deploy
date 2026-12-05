@@ -55,4 +55,9 @@ export class DrugstoreWalletTransaction extends Model<DrugstoreWalletTransaction
 	@AllowNull(true)
 	@Column(DataType.UUID)
 	declare orderId: string | null;
+
+	// Set when the transaction is a consultation fee or its refund
+	@AllowNull(true)
+	@Column(DataType.INTEGER)
+	declare appointmentId: number | null;
 }
