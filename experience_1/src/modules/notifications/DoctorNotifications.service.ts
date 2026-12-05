@@ -132,6 +132,20 @@ export class DoctorNotificationsService {
 		);
 	}
 
+	/**
+	 * One bell entry per stretch of unread messages in a conversation (the key includes the doctor's last-read marker, so reading starts a
+	 * fresh stretch). Later messages in the stretch only change its wording and count; they are not pushed again.
+	 */
+	static async upsertMessageBurst(input: { doctorId: number; conversationId: string; lastReadId: number; senderName: string; senderImage: string | null; preview: string; count: number }): Promise<void> {
+		const title = input.count > 1 ? `${input.senderName} sent ${input.count} new messages` : `${input.senderName}: ${input.preview}`;
+		await db().query(
+			`INSERT INTO doctor_notifications (doctor_id, type, title, actor_name, actor_image, data, dedupe_key, push_attempts, created_at)
+			 VALUES (:doctorId, 'new_message', :title, :senderName, :senderImage, CAST(:data AS jsonb), :dedupeKey, 0, now())
+			 ON CONFLICT (doctor_id, dedupe_key) DO UPDATE SET title = EXCLUDED.title, data = EXCLUDED.data`,
+			{ replacements: { doctorId: input.doctorId, title, senderName: input.senderName, senderImage: input.senderImage, data: JSON.stringify({ conversationId: input.conversationId, count: input.count }), dedupeKey: `msg:${input.conversationId}:${input.lastReadId}` } }
+		);
+	}
+
 	static async unreadCount(doctorId: number): Promise<number> {
 		const [row]: any[] = await db().query(`SELECT count(*)::int AS n FROM doctor_notifications WHERE doctor_id = :doctorId AND read_at IS NULL`, { replacements: { doctorId }, type: QueryTypes.SELECT });
 		return Number(row?.n || 0);
@@ -163,6 +177,7 @@ export class DoctorNotificationsService {
 				actorName: row.actor_name,
 				actorImage: row.actor_image,
 				appointmentId: row.appointment_id,
+				conversationId: row.type === "new_message" ? row.data?.conversationId || null : null,
 				read: !!row.read_at,
 				group: now.getTime() - createdAt.getTime() < NEW_WINDOW_MS ? "new" : "older",
 				// The Accept button: only while the request is still waiting for an answer

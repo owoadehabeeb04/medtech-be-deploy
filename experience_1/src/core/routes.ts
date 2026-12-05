@@ -24,6 +24,7 @@ import doctorAvailabilityRouter from "../modules/availability/Availability.route
 import { anyAvailabilityRouter, consultantsRouter, consultationTypesRouter, favoritesRouter, reviewVotesRouter } from "../modules/consultants/Consultants.route";
 import doctorFinancesRouter from "../modules/finances/Finances.route";
 import walletRouter from "../modules/wallet/Wallet.route";
+import messagingRouter from "../modules/messaging/Messaging.route";
 import doctorHomeRouter from "../modules/doctor_home/DoctorHome.route";
 import doctorNotificationsRouter from "../modules/notifications/Notifications.route";
 import homeRouter from "../modules/home/Home.route";
@@ -68,6 +69,7 @@ export default function (app: Application) {
 		router.use("/doctor", doctorAppointmentsRouter);
 		router.use("/doctor/finances", doctorFinancesRouter);
 		router.use("/doctor/notifications", doctorNotificationsRouter);
+		router.use("/messages", messagingRouter);
 		router.use("/doctor", doctorHomeRouter);
 		router.use("/wallet", walletRouter);
 		router.use("/consultants", consultantsRouter);

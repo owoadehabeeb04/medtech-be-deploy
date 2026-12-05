@@ -21,7 +21,7 @@ export const sendPendingDoctorPushes = async (batch = 50, sender: PushSender = f
 
 	await sequelize.transaction(async (t) => {
 		const rows: any[] = await sequelize.query(
-			`SELECT id, doctor_id, type, title, appointment_id, push_attempts FROM doctor_notifications
+			`SELECT id, doctor_id, type, title, appointment_id, data, push_attempts FROM doctor_notifications
 			  WHERE push_status IS NULL AND push_attempts < :max AND created_at > now() - interval '2 days'
 			  ORDER BY id LIMIT :batch FOR UPDATE SKIP LOCKED`,
 			{ replacements: { max: MAX_ATTEMPTS, batch }, type: QueryTypes.SELECT, transaction: t }
@@ -51,7 +51,8 @@ export const sendPendingDoctorPushes = async (batch = 50, sender: PushSender = f
 					const result = await sender(list, {
 						title: "QuickMedic",
 						body: row.title,
-						data: { type: String(row.type), notificationId: String(row.id), ...(row.appointment_id ? { appointmentId: String(row.appointment_id) } : {}) },
+						data: { type: String(row.type), notificationId: String(row.id), ...(row.appointment_id ? { appointmentId: String(row.appointment_id) } : {}), ...(row.data?.conversationId ? { conversationId: String(row.data.conversationId) } : {}) },
+						collapseKey: row.data?.conversationId ? String(row.data.conversationId) : undefined,
 					});
 					dead.push(...result.invalidTokens);
 					if (result.successCount > 0 || !result.retryable) return void (await mark(row.id, result.successCount > 0 ? "sent" : "skipped_no_device", attempts), result.successCount > 0 ? summary.sent++ : summary.skipped++);

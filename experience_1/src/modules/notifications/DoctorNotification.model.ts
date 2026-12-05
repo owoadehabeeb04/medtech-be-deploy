@@ -10,7 +10,8 @@ export type DoctorNotificationType =
 	| "reminder_15"
 	| "reminder_5"
 	| "withdrawal_success"
-	| "withdrawal_failed";
+	| "withdrawal_failed"
+	| "new_message";
 
 /**
  * One line in a doctor's notification list. It is also the queue for push: a row with push_status NULL still has to be pushed.

@@ -5,6 +5,8 @@ export interface PushMessage {
 	title: string;
 	body: string;
 	data?: Record<string, string>;
+	/** Messages with the same key replace each other on the phone, so five messages from one chat show as one */
+	collapseKey?: string;
 }
 
 export interface PushResult {
@@ -48,8 +50,8 @@ export const firebaseSender: PushSender = async (tokens, message) => {
 		tokens,
 		notification: { title: message.title, body: message.body },
 		data: message.data,
-		android: { priority: "high" },
-		apns: { payload: { aps: { sound: "default" } } },
+		android: { priority: "high", ...(message.collapseKey ? { collapseKey: message.collapseKey } : {}) },
+		apns: { payload: { aps: { sound: "default", ...(message.collapseKey ? { "thread-id": message.collapseKey } : {}) } } },
 	});
 	const invalidTokens: string[] = [];
 	let retryable = false;
