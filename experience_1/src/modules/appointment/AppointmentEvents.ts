@@ -1,4 +1,5 @@
 import { Transaction } from "sequelize";
+import { DoctorNotificationsService } from "../notifications/DoctorNotifications.service";
 import { AppointmentActor, AppointmentEvent } from "./AppointmentEvent.model";
 
 /**
@@ -14,5 +15,7 @@ export const recordAppointmentEvent = async (
 	notifyTo: "doctor" | "patient" | "both" | null,
 	transaction: Transaction
 ): Promise<void> => {
-	await AppointmentEvent.create({ appointmentId, type, actorType, actorId, data, notifyTo, notifyAttempts: 0 }, { transaction });
+	const event = await AppointmentEvent.create({ appointmentId, type, actorType, actorId, data, notifyTo, notifyAttempts: 0 }, { transaction });
+	// The doctor's bell and push are written in the same transaction, so they exist exactly when the event does
+	await DoctorNotificationsService.fromAppointmentEvent({ id: event.id, appointmentId, type, actorType, data }, transaction);
 };

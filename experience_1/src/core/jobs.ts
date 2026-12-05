@@ -7,6 +7,7 @@ import { DoctorDirectoryService } from "../modules/consultants/DoctorDirectory.s
 import { declineUnansweredRequests, expireStaleHolds } from "../modules/appointment/AppointmentJobs";
 import { sendPendingAppointmentEmails } from "../modules/appointment/AppointmentNotifier";
 import { releaseEarnings, runPayoutSweeperOnce } from "../modules/finances/FinanceJobs";
+import { createConsultationReminders, sendPendingDoctorPushes } from "../modules/notifications/DoctorPush.service";
 import { DrugstoreService } from "../modules/drugstore/Drugstore.service";
 
 let runtime: JobsRuntime | null = null;
@@ -66,6 +67,12 @@ export const experienceJobs = (sequelize: Sequelize): JobDefinition[] => {
 	jobs.push(
 		{ name: "doctor-earnings-release", everyMs: 5 * 60 * 1000, run: async () => ({ ...(await releaseEarnings()) }) },
 		{ name: "payout-sweeper", everyMs: 60 * 1000, run: async () => ({ ...((await runPayoutSweeperOnce(sequelize)) || { skipped: true }) }) }
+	);
+
+	// Doctor notifications: the 15 and 5 minute reminders, and the phone pushes for everything waiting in the bell
+	jobs.push(
+		{ name: "appointment-reminders", everyMs: 60 * 1000, run: async () => ({ ...(await createConsultationReminders()) }) },
+		{ name: "doctor-push", everyMs: 20 * 1000, run: async () => ({ ...(await sendPendingDoctorPushes()) }) }
 	);
 
 	// Safety net for the consultant list: rebuilds every doctor's row, so nothing stays wrong for long even if a refresh was missed
