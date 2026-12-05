@@ -7,6 +7,7 @@ import { DoctorDirectoryService } from "../consultants/DoctorDirectory.service";
 import { Appointment } from "./Appointment.model";
 import { recordAppointmentEvent } from "./AppointmentEvents";
 import { AppointmentRefundService } from "./AppointmentRefund.service";
+import { DoctorEarningsService } from "../finances/DoctorEarnings.service";
 import { decideRefund, doctorResponseDeadline } from "./AppointmentPolicy";
 import { DEFAULT_TIMEZONE, addMinutes, parseInstant, parseLocalDate, parseLocalMonth, localToInstant } from "./appointment-time";
 
@@ -287,6 +288,10 @@ export class AppointmentDoctorService {
 
 			const completedAt = new Date();
 			await appointment.update({ status: "completed", completedAt }, { transaction: t });
+			// The doctor earns the consultation fee (never the service charge); it is counted in the same transaction as the completion
+			if ((appointment.paidKobo || 0) > 0 && (appointment.refundedKobo || 0) === 0) {
+				await DoctorEarningsService.record({ doctorId, appointmentId: appointment.id, amountKobo: appointment.rateKobo || 0, reason: "completed" }, t, completedAt);
+			}
 			await recordAppointmentEvent(appointment.id, "completed", "doctor", doctorId, null, "patient", t);
 			return { status: true, code: 200, message: "Consultation completed", data: { appointmentId, status: "completed" } };
 		});

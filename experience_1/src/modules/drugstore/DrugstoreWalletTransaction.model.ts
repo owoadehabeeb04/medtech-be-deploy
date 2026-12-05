@@ -60,4 +60,9 @@ export class DrugstoreWalletTransaction extends Model<DrugstoreWalletTransaction
 	@AllowNull(true)
 	@Column(DataType.INTEGER)
 	declare appointmentId: number | null;
+
+	// What the line was: topup | consultation_fee | consultation_refund | order_payment | order_refund | health_package | other. Older rows have none and are worked out when read.
+	@AllowNull(true)
+	@Column(DataType.STRING(30))
+	declare kind: string | null;
 }

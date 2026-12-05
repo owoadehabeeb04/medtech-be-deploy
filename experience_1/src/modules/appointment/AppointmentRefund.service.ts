@@ -55,6 +55,7 @@ export class AppointmentRefundService {
 				description: `Refund for appointment ${appointment.bookingCode || appointment.id}: ${REASON_TEXT[reason] || "refund"}`,
 				orderId: null,
 				appointmentId: appointment.id,
+				kind: "consultation_refund",
 			},
 			{ transaction: t }
 		);

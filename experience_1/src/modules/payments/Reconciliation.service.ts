@@ -185,6 +185,64 @@ export const CHECKS: Check[] = [
 		rows: `SELECT u.id AS purchase_id, u.code, u.amount_kobo, u.payment_id FROM health_package_purchases u
 			WHERE u.status = 'paid' AND NOT EXISTS (SELECT 1 FROM drugstore_payments p WHERE p.id = u.payment_id AND p.purpose = 'health_package' AND p.status = 'success' AND p.amount_kobo = u.amount_kobo)`,
 	},
+	{
+		code: "doctor_wallet_ledger_mismatch",
+		severity: "critical",
+		title: "A doctor's balance does not match their ledger",
+		explain: "The balance on the doctor's wallet differs from the credits minus the debits in their transaction history.",
+		rows: `SELECT w.doctor_id, w.available_kobo, COALESCE(l.total, 0)::bigint AS ledger_says_kobo
+			FROM doctor_wallets w
+			LEFT JOIN (SELECT doctor_id, SUM(CASE WHEN type = 'credit' THEN amount_kobo ELSE -amount_kobo END) AS total FROM doctor_wallet_transactions GROUP BY doctor_id) l ON l.doctor_id = w.doctor_id
+			WHERE w.available_kobo <> COALESCE(l.total, 0)`,
+	},
+	{
+		code: "earning_missing",
+		severity: "critical",
+		title: "A completed paid consultation never earned the doctor anything",
+		explain: "The consultation was completed and paid (and not refunded), but there is no earning row for it. The doctor would never be paid for it.",
+		rows: `SELECT a.id AS appointment_id, a.booking_code, a.medic_id AS doctor_id, a.rate_kobo, a.completed_at FROM appointments a
+			WHERE a.status = 'completed' AND COALESCE(a.paid_kobo, 0) > 0 AND COALESCE(a.refunded_kobo, 0) = 0 AND COALESCE(a.rate_kobo, 0) > 0 AND a.completed_at < now() - interval '10 minutes'
+			AND NOT EXISTS (SELECT 1 FROM doctor_earnings e WHERE e.appointment_id = a.id)`,
+	},
+	{
+		code: "earning_released_without_credit",
+		severity: "critical",
+		title: "An earning says it was released, but the doctor's wallet was never credited",
+		explain: "The earning is marked available, yet no ledger credit carries its reference.",
+		rows: `SELECT e.id AS earning_id, e.doctor_id, e.appointment_id, e.amount_kobo FROM doctor_earnings e
+			WHERE e.status = 'available' AND NOT EXISTS (SELECT 1 FROM doctor_wallet_transactions t WHERE t.reference = 'earn:' || e.appointment_id)`,
+	},
+	{
+		code: "earning_overdue",
+		severity: "warning",
+		title: "An earning is past its release time but still pending",
+		explain: "The holding period ended more than 30 minutes ago. The earnings release job may not be running.",
+		rows: `SELECT e.id AS earning_id, e.doctor_id, e.appointment_id, e.release_at FROM doctor_earnings e WHERE e.status = 'pending' AND e.release_at < now() - interval '30 minutes'`,
+	},
+	{
+		code: "withdrawal_stuck",
+		severity: "warning",
+		title: "A withdrawal has been pending too long",
+		explain: "The payout was reserved but Paga has not confirmed it. Check the reference in the Paga business portal.",
+		rows: `SELECT w.reference, w.doctor_id, w.amount_kobo, w.created_at, w.submit_started_at FROM doctor_withdrawals w
+			WHERE w.status = 'pending' AND w.created_at < now() - make_interval(mins => ${Number(applicationConfig.finance?.payoutStuckMinutes) || 30})`,
+	},
+	{
+		code: "withdrawal_paid_after_refund",
+		severity: "critical",
+		title: "A withdrawal was returned to the wallet but Paga says it was paid",
+		explain: "The doctor has probably been paid twice for this withdrawal. A person must review it.",
+		rows: `SELECT w.reference, w.doctor_id, w.amount_kobo, w.settled_at FROM doctor_withdrawals w WHERE w.details->>'paidAfterRefund' = 'true'`,
+	},
+	{
+		code: "withdrawal_ledger_mismatch",
+		severity: "critical",
+		title: "A withdrawal and the doctor's ledger disagree",
+		explain: "Either the debit for the withdrawal is missing from the ledger, or a failed withdrawal was never returned to the wallet.",
+		rows: `SELECT w.reference, w.doctor_id, w.status, w.total_kobo FROM doctor_withdrawals w
+			WHERE NOT EXISTS (SELECT 1 FROM doctor_wallet_transactions t WHERE t.reference = 'wd:' || w.id)
+			   OR (w.status = 'failed' AND NOT EXISTS (SELECT 1 FROM doctor_wallet_transactions t WHERE t.reference = 'wd-refund:' || w.id))`,
+	},
 ];
 
 const num = (value: unknown) => Number(value ?? 0);

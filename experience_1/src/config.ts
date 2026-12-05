@@ -92,6 +92,24 @@ export type Configuration = {
 		timeoutMs: number;
 		checkoutUrl: string;
 		checkoutVerifyUrl: string;
+		// Business API (bank list, name check, payouts to doctors). Separate keys from Checkout.
+		businessPrincipal: string;
+		businessCredentials: string;
+		businessUrl: string;
+		bankListCacheMs: number;
+		nameLookupAmountKobo: number;
+	};
+	finance?: {
+		// Hours between a consultation being completed and the doctor being able to withdraw that money
+		earningsHoldHours: number;
+		// The bank account name must match the doctor's own name
+		requireNameMatch: boolean;
+		// Wallet top-up limits, in kobo
+		topUpMinKobo: number;
+		topUpMaxKobo: number;
+		topUpPresetsKobo: number[];
+		// A payout still pending after this many minutes is flagged
+		payoutStuckMinutes: number;
 	};
 	jobs?: {
 		enabled: boolean;
@@ -224,6 +242,19 @@ export const applicationConfig: Configuration = {
 		// Optional overrides of the Checkout hosts (local tests against a fake Paga)
 		checkoutUrl: process.env.PAGA_CHECKOUT_URL || "",
 		checkoutVerifyUrl: process.env.PAGA_CHECKOUT_VERIFY_URL || "",
+		businessPrincipal: process.env.PAGA_BUSINESS_PRINCIPAL || "",
+		businessCredentials: process.env.PAGA_BUSINESS_CREDENTIALS || "",
+		businessUrl: process.env.PAGA_BUSINESS_URL || "",
+		bankListCacheMs: (Number(process.env.PAGA_BANK_LIST_CACHE_MINUTES) || 60) * 60 * 1000,
+		nameLookupAmountKobo: Number(process.env.PAGA_NAME_LOOKUP_AMOUNT_KOBO) || 10000,
+	},
+	finance: {
+		earningsHoldHours: process.env.FINANCE_EARNINGS_HOLD_HOURS !== undefined && process.env.FINANCE_EARNINGS_HOLD_HOURS !== "" && Number.isFinite(Number(process.env.FINANCE_EARNINGS_HOLD_HOURS)) ? Math.max(Number(process.env.FINANCE_EARNINGS_HOLD_HOURS), 0) : 24,
+		requireNameMatch: process.env.FINANCE_REQUIRE_NAME_MATCH !== "false",
+		topUpMinKobo: Number(process.env.WALLET_TOPUP_MIN_KOBO) || 10000,
+		topUpMaxKobo: Number(process.env.WALLET_TOPUP_MAX_KOBO) || 100000000,
+		topUpPresetsKobo: [500000, 1000000, 1500000, 2000000, 5000000, 10000000],
+		payoutStuckMinutes: Number(process.env.FINANCE_PAYOUT_STUCK_MINUTES) || 30,
 	},
 	// Background jobs run on BullMQ (Redis, see the redis block above). With no Redis they fall back to in-process timers.
 	jobs: {

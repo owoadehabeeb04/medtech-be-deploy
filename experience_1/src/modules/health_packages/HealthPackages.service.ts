@@ -240,7 +240,7 @@ export class HealthPackagesService {
 		const newBalance = wallet.balance - purchase.amountKobo;
 		await wallet.update({ balance: newBalance }, { transaction: t });
 		await DrugstoreWalletTransaction.create(
-			{ walletId: wallet.id, type: "debit", amount: purchase.amountKobo, balanceAfter: newBalance, reference, description: `Health package: ${purchase.title} (${purchase.code})`, orderId: null },
+			{ walletId: wallet.id, type: "debit", amount: purchase.amountKobo, balanceAfter: newBalance, reference, description: `Health package: ${purchase.title} (${purchase.code})`, orderId: null, kind: "health_package" },
 			{ transaction: t }
 		);
 		await this.markPaid(purchase, payment, t);

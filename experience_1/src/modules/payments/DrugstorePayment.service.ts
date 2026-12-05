@@ -257,6 +257,7 @@ export class DrugstorePaymentService {
 				amount: payment.amountKobo,
 				balanceAfter: newBalance,
 				reference: payment.reference,
+				kind: forOrder ? "order_refund" : payment.purpose === "health_package" ? "health_package_refund" : forAppointment ? "consultation_refund" : "topup",
 				description: forOrder
 					? "Payment for an order that was no longer waiting, returned to your wallet"
 					: payment.purpose === "health_package"

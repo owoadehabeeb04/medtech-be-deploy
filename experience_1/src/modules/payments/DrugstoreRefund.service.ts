@@ -118,6 +118,7 @@ export class DrugstoreRefundService {
 						reference: walletReference,
 						description: `Refund for order ${order.orderCode}: ${REASON_TEXT[input.reason]}`,
 						orderId: order.id,
+						kind: "order_refund",
 					},
 					{ transaction: t }
 				);

@@ -112,6 +112,7 @@ export class AppointmentPaymentService {
 					description: `Consultation fee: ${consultant} (${appointment.bookingCode})`,
 					orderId: null,
 					appointmentId: appointment.id,
+					kind: "consultation_fee",
 				},
 				{ transaction: t }
 			);

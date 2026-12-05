@@ -47,6 +47,11 @@ import { IdempotencyKey } from "../modules/payments/IdempotencyKey.model";
 import { DoctorAvailabilityRule } from "../modules/availability/DoctorAvailabilityRule.model";
 import { DoctorAvailabilityOverride } from "../modules/availability/DoctorAvailabilityOverride.model";
 import { AppointmentEvent } from "../modules/appointment/AppointmentEvent.model";
+import { ensureFinanceSchema } from "./finance-migrations";
+import { DoctorWallet } from "../modules/finances/DoctorWallet.model";
+import { DoctorEarning } from "../modules/finances/DoctorEarning.model";
+import { DoctorWalletTransaction } from "../modules/finances/DoctorWalletTransaction.model";
+import { DoctorWithdrawal } from "../modules/finances/DoctorWithdrawal.model";
 import { ensureAppointmentSchema, ensureConsultantSchema, ensureHealthPackageSchema } from "./appointment-migrations";
 import { HealthPackagePurchase } from "../modules/health_packages/HealthPackagePurchase.model";
 import { installDirectoryHooks } from "../modules/consultants/DoctorDirectory.hooks";
@@ -64,6 +69,7 @@ const connection = async () => {
 	const doctor_settings_mod = [DoctorSettings, DoctorDeviceToken, DoctorConsultationRate, DoctorSubscriptionPlan, DoctorHealthPackage];
 	const doctor_reviews_mod = [DoctorReview, DoctorReviewReply, DoctorReviewStat, DoctorReviewVote];
 	const consultant_mod = [DoctorDirectory, ConsumerFavoriteDoctor, HealthPackagePurchase];
+	const finance_mod = [DoctorWallet, DoctorEarning, DoctorWalletTransaction, DoctorWithdrawal];
 	const drugstore_mod = [
 		DrugstoreCart,
 		DrugstoreCartItem,
@@ -83,7 +89,7 @@ const connection = async () => {
 		UnmatchedPayment,
 		IdempotencyKey,
 	];
-	const models = [...user_mod, ...extra_user_mod, ...permission_mod, ...medic_mod, ...doctor_settings_mod, ...doctor_reviews_mod, ...consultant_mod, ...drugstore_mod];
+	const models = [...user_mod, ...extra_user_mod, ...permission_mod, ...medic_mod, ...doctor_settings_mod, ...doctor_reviews_mod, ...consultant_mod, ...finance_mod, ...drugstore_mod];
 	const dbHost = process.env.EXPERIENCE1_DB_HOST || process.env.DB_HOST;
 	const dbPort = Number(process.env.EXPERIENCE1_DB_PORT || process.env.DB_PORT || 5432);
 	const dbUsername = process.env.EXPERIENCE1_DB_USERNAME || process.env.DB_USERNAME;
@@ -129,6 +135,7 @@ const connection = async () => {
 		await ensureSpecialitySeedData();
 		await ensureConsultantSchema(sequelize);
 		await ensureHealthPackageSchema(sequelize);
+		await ensureFinanceSchema(sequelize);
 		installDirectoryHooks();
 		console.log("Connection has been established successfully.");
 	} catch (error) {

@@ -5,6 +5,7 @@ import { AvailabilityService } from "../availability/Availability.service";
 import { DoctorConsultationRate } from "../doctor_rates/DoctorConsultationRate.model";
 import { clampLimit, decodeCursor, encodeCursor, keysetPredicate, orderBy, SortColumn } from "../consultants/Consultants.service";
 import { Appointment } from "./Appointment.model";
+import { DoctorEarningsService } from "../finances/DoctorEarnings.service";
 import { recordAppointmentEvent } from "./AppointmentEvents";
 import { AppointmentPaymentService } from "./AppointmentPayment.service";
 import { AppointmentRefundService } from "./AppointmentRefund.service";
@@ -351,6 +352,9 @@ export class AppointmentBookingService {
 			if (decision.refundKobo > 0) {
 				const refund = await AppointmentRefundService.refundInTransaction(appointment, decision.refundKobo, "appointment_cancelled_by_patient", "customer", userId, input.note || null, t);
 				if (refund.outcome === "refunded" || refund.outcome === "already") refundKobo = decision.refundKobo;
+			} else if (decision.basis === "too_late" && (appointment.paidKobo || 0) > 0 && (appointment.rateKobo || 0) > 0) {
+				// Cancelled too late for a refund: the doctor kept the slot free for nothing, so they earn the fee (the service charge stays with us)
+				await DoctorEarningsService.record({ doctorId: appointment.medicId, appointmentId: appointment.id, amountKobo: appointment.rateKobo || 0, reason: "late_cancellation" }, t, now);
 			}
 			await recordAppointmentEvent(appointment.id, "cancelled", "patient", userId, { reason: input.reasonCode, refundKobo, basis: decision.basis }, "both", t);
 			return { status: true, code: 200, message: "Appointment cancelled", data: { appointmentId, status: "cancelled", refundKobo, basis: decision.basis, note: decision.message } };
