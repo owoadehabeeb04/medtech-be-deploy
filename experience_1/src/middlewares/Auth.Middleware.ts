@@ -37,7 +37,9 @@ class Authentication {
 
 				// Verify and decode token
 				const tokenData = jwt.verify(token, applicationConfig.tokenSecret) as JwtPayload;
+				const t0 = Date.now();
 				const activeSession = await UserToken.findByAccessToken(token);
+				const tSession = Date.now() - t0;
 
 				if (!activeSession || activeSession.userId !== tokenData.id) {
 					return next(
@@ -50,7 +52,10 @@ class Authentication {
 				}
 
 				//Get user from DB
+				const t1 = Date.now();
 				const user = await User.findById(tokenData.id);
+				const tUser = Date.now() - t1;
+				if (tSession + tUser > 1000) console.warn(`[SlowAuth] ${req.method} ${req.originalUrl.split("?")[0]} session=${tSession}ms user=${tUser}ms`);
 
 				if (!user) {
 					return next(
