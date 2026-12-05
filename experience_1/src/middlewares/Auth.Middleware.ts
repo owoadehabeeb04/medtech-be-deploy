@@ -88,6 +88,18 @@ class Authentication {
 					);
 				}
 
+				// Only a bad token is "unauthorised". A database or network failure must not look like a bad login, or the app signs people out.
+				if (err.name !== "JsonWebTokenError" && err.name !== "NotBeforeError") {
+					console.error("[Auth] could not verify the session:", err.name, err.message);
+					return next(
+						manageApplicationErrors({
+							message: "Service temporarily unavailable. Please try again.",
+							statusCode: 503,
+							errorCode: errorCode(ERR_USER, "05A"),
+						})
+					);
+				}
+
 				return next(
 					manageApplicationErrors({
 						message: "Authentication failed",
