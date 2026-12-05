@@ -174,7 +174,7 @@ export const applicationConfig: Configuration = {
 	connectionTimeout: +process.env.CONNECTION_TIMEOUT || 5000,
 	rateLimitOptions: {
 		duration: +process.env.RATE_LIMIT_DURATION || 60000,
-		maxRequestsPerMinute: +process.env.RATE_LIMIT_MAX_REQUESTS || 100,
+		maxRequestsPerMinute: +process.env.RATE_LIMIT_MAX_REQUESTS || 300,
 	},
 	brevo: {
 		apiKey: process.env.BREVO_API_KEY,

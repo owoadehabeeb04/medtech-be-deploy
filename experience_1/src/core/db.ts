@@ -50,6 +50,7 @@ import { AppointmentEvent } from "../modules/appointment/AppointmentEvent.model"
 import { ensureFinanceSchema } from "./finance-migrations";
 import { ensureNotificationSchema } from "./notification-migrations";
 import { ensureMessagingSchema } from "./messaging-migrations";
+import { ensurePerformanceSchema } from "./performance-migrations";
 import { Conversation } from "../modules/messaging/Conversation.model";
 import { Message } from "../modules/messaging/Message.model";
 import { MessageAttachment } from "../modules/messaging/MessageAttachment.model";
@@ -123,7 +124,7 @@ const connection = async () => {
 		database: dbName,
 		logging: false,
 		// Each request that uses a transaction holds one connection until it finishes; the default of 5 is easily used up by a burst of bookings
-		pool: { max: Number(process.env.DB_POOL_MAX) || 10, min: 0, acquire: 30000, idle: 10000 },
+		pool: { max: Number(process.env.DB_POOL_MAX) || 10, min: 0, acquire: 10000, idle: 10000 },
 		dialectOptions,
 		define: {
 			underscored: true,
@@ -147,6 +148,7 @@ const connection = async () => {
 		await ensureFinanceSchema(sequelize);
 		await ensureNotificationSchema(sequelize);
 		await ensureMessagingSchema(sequelize);
+		await ensurePerformanceSchema(sequelize);
 		installDirectoryHooks();
 		console.log("Connection has been established successfully.");
 	} catch (error) {
