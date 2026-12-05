@@ -19,6 +19,8 @@ export async function ensureNotificationSchema(sequelize: Sequelize): Promise<vo
 		// Dashboard and analytics
 		`CREATE INDEX IF NOT EXISTS doctor_earnings_doctor_created_idx ON doctor_earnings (doctor_id, created_at) WHERE status <> 'reversed'`,
 		`CREATE INDEX IF NOT EXISTS appointments_doctor_completed_idx ON appointments (medic_id, completed_at) WHERE status = 'completed'`,
+		// Home search by patient name
+		`CREATE INDEX IF NOT EXISTS appointments_patient_name_trgm ON appointments USING gin (patient_name gin_trgm_ops)`,
 		// The 15 and 5 minute reminders look for confirmed consultations that are about to start
 		`CREATE INDEX IF NOT EXISTS appointments_confirmed_start_idx ON appointments (schedule_date) WHERE status = 'confirmed'`,
 	];
