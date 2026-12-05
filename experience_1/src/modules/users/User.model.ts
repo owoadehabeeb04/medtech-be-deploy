@@ -92,9 +92,9 @@ export class User extends Model<User> {
 				{ model: UserType, as: "userTypeData", include: [{ model: Permission, as: "permissions", attributes: ["key"] }] },
 				{ model: UserProfile, as: "userProfile" },
 				{ model: DoctorProfile, as: "doctorProfile" },
-				{ model: EducationalHistory, as: "educationalHistories" },
-				{ model: WorkHistory, as: "workHistories" },
-				{ model: UserSpeciality, as: "userSpecialities" },
+				{ model: EducationalHistory, as: "educationalHistories", separate: true },
+				{ model: WorkHistory, as: "workHistories", separate: true },
+				{ model: UserSpeciality, as: "userSpecialities", separate: true },
 			],
 		});
 	}
@@ -105,9 +105,9 @@ export class User extends Model<User> {
 				{ model: UserType, as: "userTypeData", include: [{ model: Permission, as: "permissions", attributes: ["key"] }] },
 				{ model: UserProfile, as: "userProfile" },
 				{ model: DoctorProfile, as: "doctorProfile" },
-				{ model: EducationalHistory, as: "educationalHistories" },
-				{ model: WorkHistory, as: "workHistories" },
-				{ model: UserSpeciality, as: "userSpecialities" },
+				{ model: EducationalHistory, as: "educationalHistories", separate: true },
+				{ model: WorkHistory, as: "workHistories", separate: true },
+				{ model: UserSpeciality, as: "userSpecialities", separate: true },
 			],
 		});
 	}
