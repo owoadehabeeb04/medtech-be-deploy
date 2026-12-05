@@ -100,7 +100,6 @@ export const startServer = async (): Promise<void> => {
 	}
 
 	const server = app.listen(serverPort, process.env.HOST || "0.0.0.0");
-	startRuntimeHealthLog();
 	// Real-time chat shares this HTTP server (WebSocket upgrade on the same port)
 	attachChatGateway(server);
 	startRuntimeHealthLog();
