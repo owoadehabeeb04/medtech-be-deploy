@@ -122,7 +122,11 @@ const connection = async () => {
 		username: dbUsername,
 		password: dbPassword,
 		database: dbName,
-		logging: false,
+		// Log only slow statements (over 1s), with string values removed so tokens and emails never reach the logs
+		benchmark: true,
+		logging: (sql: string, ms?: number) => {
+			if (typeof ms === "number" && ms > 1000) console.warn(`[SlowQuery] ${ms}ms ${sql.replace(/'(?:[^']|'')*'/g, "'?'").replace(/\s+/g, " ").slice(0, 600)}`);
+		},
 		// Each request that uses a transaction holds one connection until it finishes; the default of 5 is easily used up by a burst of bookings
 		pool: { max: Number(process.env.DB_POOL_MAX) || 10, min: 0, acquire: 10000, idle: 10000 },
 		dialectOptions,
