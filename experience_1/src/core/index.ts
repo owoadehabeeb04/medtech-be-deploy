@@ -6,9 +6,11 @@ import { errorHandler } from "../middlewares/error.middleware";
 import { notFoundHandler } from "../middlewares/not-found.middleware";
 import { applicationConfig } from "../config";
 import redisInit, { closeRedis } from "../utils/redisInit";
+import { User } from "../modules/users/User.model";
 import { attachChatGateway } from "../modules/messaging/Chat.gateway";
 import handleApplicationResponses from "./responseContext";
 import rateLimit from "express-rate-limit";
+import { monitorEventLoopDelay } from "perf_hooks";
 import eventListeners from "../observers/user.observer";
 import { startExperienceJobs } from "./jobs";
 import type { JobsRuntime } from "@medtech/utils";
@@ -16,6 +18,23 @@ const timezone = "Africa/Lagos";
 process.env.TZ = timezone;
 
 const { rateLimitOptions, serverPort } = applicationConfig;
+
+/**
+ * Every 30 seconds, say so when the server itself was too busy to answer (event loop lag) or when requests wait for a database connection.
+ * This tells a starved CPU apart from a slow database in the Render logs.
+ */
+const startRuntimeHealthLog = () => {
+	const histogram = monitorEventLoopDelay({ resolution: 20 });
+	histogram.enable();
+	setInterval(() => {
+		const p99 = histogram.percentile(99) / 1e6;
+		const max = histogram.max / 1e6;
+		histogram.reset();
+		const pool = (User.sequelize as any)?.connectionManager?.pool;
+		const waiting = pool?.waiting ?? 0;
+		if (p99 > 200 || max > 1000 || waiting > 0) console.warn(`[Runtime] event-loop lag p99=${Math.round(p99)}ms max=${Math.round(max)}ms, requests waiting for a database connection=${waiting}`);
+	}, 30000).unref();
+};
 
 export type RequestContextType = Awaited<ReturnType<typeof bootstrapRequestContext>>;
 
@@ -81,8 +100,10 @@ export const startServer = async (): Promise<void> => {
 	}
 
 	const server = app.listen(serverPort, process.env.HOST || "0.0.0.0");
+	startRuntimeHealthLog();
 	// Real-time chat shares this HTTP server (WebSocket upgrade on the same port)
 	attachChatGateway(server);
+	startRuntimeHealthLog();
 	await new Promise<void>((resolve, reject) => {
 		server.once("listening", resolve);
 		server.once("error", reject);

@@ -37,7 +37,7 @@ export const experienceJobs = (sequelize: Sequelize): JobDefinition[] => {
 	if (merchantIntegration?.syncWorker?.enabled !== false) {
 		jobs.push({
 			name: "order-sync",
-			everyMs: merchantIntegration?.syncWorker?.pollIntervalMs || 15000,
+			everyMs: merchantIntegration?.syncWorker?.pollIntervalMs || 30000,
 			run: async () => {
 				// Sends paid orders to the pharmacies (each event is claimed one at a time, so overlapping runs cannot send an order twice)
 				await DrugstoreService.processPendingSyncEvents();
@@ -61,7 +61,7 @@ export const experienceJobs = (sequelize: Sequelize): JobDefinition[] => {
 	jobs.push(
 		{ name: "appointment-holds", everyMs: 60 * 1000, run: async () => ({ expired: await expireStaleHolds() }) },
 		{ name: "appointment-request-timeout", everyMs: 2 * 60 * 1000, run: async () => ({ ...(await declineUnansweredRequests()) }) },
-		{ name: "appointment-notifier", everyMs: 20 * 1000, run: async () => ({ ...(await sendPendingAppointmentEmails()) }) }
+		{ name: "appointment-notifier", everyMs: 60 * 1000, run: async () => ({ ...(await sendPendingAppointmentEmails()) }) }
 	);
 
 	// Doctor money: earnings leave their hold period, and payouts that were reserved but never confirmed get resolved
@@ -74,7 +74,7 @@ export const experienceJobs = (sequelize: Sequelize): JobDefinition[] => {
 	jobs.push(
 		{ name: "appointment-reminders", everyMs: 60 * 1000, run: async () => ({ ...(await createConsultationReminders()) }) },
 		{ name: "chat-attachment-cleanup", everyMs: 60 * 60 * 1000, run: async () => ({ removed: await AttachmentsService.purgeUnsent() }) },
-		{ name: "doctor-push", everyMs: 20 * 1000, run: async () => ({ ...(await sendPendingDoctorPushes()) }) }
+		{ name: "doctor-push", everyMs: 30 * 1000, run: async () => ({ ...(await sendPendingDoctorPushes()) }) }
 	);
 
 	// Safety net for the consultant list: rebuilds every doctor's row, so nothing stays wrong for long even if a refresh was missed

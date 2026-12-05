@@ -66,12 +66,18 @@ export class DrugstoreMerchantClient {
 
 	static async get<T>(path: string, query?: Record<string, QueryValue>): Promise<T> {
 		const normalizedPath = this.normalizePath(path, query);
-		const res = await this.getClient().request({
-			method: "GET",
-			url: normalizedPath,
-			headers: this.headers("GET", normalizedPath),
-		});
-		return this.unwrap<T>(res);
+		const started = Date.now();
+		try {
+			const res = await this.getClient().request({
+				method: "GET",
+				url: normalizedPath,
+				headers: this.headers("GET", normalizedPath),
+			});
+			return this.unwrap<T>(res);
+		} finally {
+			const took = Date.now() - started;
+			if (took > 2000) console.warn(`[SlowMerchantCall] GET ${normalizedPath.split("?")[0]} ${took}ms`);
+		}
 	}
 
 	static async post<T>(path: string, body?: unknown): Promise<T> {

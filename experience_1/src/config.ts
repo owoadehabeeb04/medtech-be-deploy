@@ -218,7 +218,7 @@ export const applicationConfig: Configuration = {
 		timeoutMs: +process.env.MERCHANT_INTERNAL_TIMEOUT_MS || 10000,
 		syncWorker: {
 			enabled: process.env.DRUGSTORE_SYNC_WORKER_ENABLED !== "false",
-			pollIntervalMs: +process.env.DRUGSTORE_SYNC_WORKER_INTERVAL_MS || 15000,
+			pollIntervalMs: +process.env.DRUGSTORE_SYNC_WORKER_INTERVAL_MS || 30000,
 			batchSize: +process.env.DRUGSTORE_SYNC_WORKER_BATCH_SIZE || 10,
 			maxAttempts: +process.env.DRUGSTORE_SYNC_MAX_ATTEMPTS || 8,
 			baseRetryDelayMs: +process.env.DRUGSTORE_SYNC_BASE_RETRY_MS || 30000,
