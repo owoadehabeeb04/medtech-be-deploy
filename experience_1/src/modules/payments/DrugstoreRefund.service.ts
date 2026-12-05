@@ -17,6 +17,11 @@ const REASON_TEXT: Record<RefundReason, string> = {
 	duplicate_payment: "a duplicate payment was returned",
 	goodwill: "a goodwill credit from Meditech support",
 	chargeback: "a chargeback was applied",
+	appointment_cancelled_by_patient: "you cancelled your appointment",
+	appointment_declined: "the consultant could not take your appointment",
+	appointment_cancelled_by_doctor: "the consultant cancelled your appointment",
+	appointment_not_answered: "the consultant did not respond in time",
+	appointment_slot_unavailable: "the time you paid for was no longer available",
 };
 
 // Reasons that end the order (the order is cancelled when it is refunded in full)
@@ -113,6 +118,7 @@ export class DrugstoreRefundService {
 						reference: walletReference,
 						description: `Refund for order ${order.orderCode}: ${REASON_TEXT[input.reason]}`,
 						orderId: order.id,
+						kind: "order_refund",
 					},
 					{ transaction: t }
 				);
@@ -158,7 +164,7 @@ export class DrugstoreRefundService {
 						statusType: "payment",
 						fromStatus: previousPayment,
 						toStatus: isFull ? "refunded" : "partially_refunded",
-						actorType: input.actorType === "customer" ? "user" : input.actorType === "admin" ? "system" : input.actorType,
+						actorType: input.actorType === "customer" ? "user" : input.actorType === "admin" || input.actorType === "doctor" ? "system" : input.actorType,
 						actorId: input.actorId || null,
 						note: `Refunded ${(amountKobo / 100).toFixed(2)} to the wallet: ${REASON_TEXT[input.reason]}`,
 						metadata: { refundId: refund.id, reason: input.reason },
@@ -172,7 +178,7 @@ export class DrugstoreRefundService {
 							statusType: "delivery",
 							fromStatus: previousDelivery,
 							toStatus: "cancelled",
-							actorType: input.actorType === "customer" ? "user" : input.actorType === "admin" ? "system" : input.actorType,
+							actorType: input.actorType === "customer" ? "user" : input.actorType === "admin" || input.actorType === "doctor" ? "system" : input.actorType,
 							actorId: input.actorId || null,
 							note: `Order cancelled: ${REASON_TEXT[input.reason]}`,
 							metadata: { refundId: refund.id },

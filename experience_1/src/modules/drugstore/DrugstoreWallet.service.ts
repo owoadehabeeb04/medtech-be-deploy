@@ -36,6 +36,11 @@ export class DrugstoreWalletService {
 	}
 
 	static async initiateFunding(userId: number, amountNgn: number, userEmail: string): Promise<ApiResponse> {
+		const limits = applicationConfig.finance!;
+		const amountKobo = Math.round(amountNgn * 100);
+		if (amountKobo < limits.topUpMinKobo) return { status: false, code: 400, message: `The smallest top-up is ₦${(limits.topUpMinKobo / 100).toLocaleString("en-NG")}.` };
+		if (amountKobo > limits.topUpMaxKobo) return { status: false, code: 400, message: `The largest top-up is ₦${(limits.topUpMaxKobo / 100).toLocaleString("en-NG")}.` };
+
 		await this.getOrCreateWallet(userId);
 
 		// Paga is the default; the switch lets us fall back to Paystack in an emergency
@@ -151,6 +156,7 @@ export class DrugstoreWalletService {
 					reference,
 					description: "Wallet top-up via Paystack",
 					orderId: null,
+					kind: "topup",
 				},
 				{ transaction }
 			);
@@ -194,6 +200,7 @@ export class DrugstoreWalletService {
 				reference,
 				description: "Drugstore order payment",
 				orderId,
+				kind: "order_payment",
 			},
 			{ transaction }
 		);
@@ -234,6 +241,7 @@ export class DrugstoreWalletService {
 						reference,
 						description: "Refund: order could not be fulfilled (merchant sync failed permanently)",
 						orderId,
+						kind: "order_refund",
 					},
 					{ transaction }
 				);

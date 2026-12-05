@@ -30,9 +30,12 @@ export type SettleResult =
 	| { outcome: "already"; payment: DrugstorePayment }
 	| { outcome: "mismatch"; payment: DrugstorePayment }
 	| { outcome: "credited"; payment: DrugstorePayment; wallet: DrugstoreWallet; late: boolean }
-	| { outcome: "order_paid"; payment: DrugstorePayment; order: DrugstoreOrder; late: boolean };
+	| { outcome: "order_paid"; payment: DrugstorePayment; order: DrugstoreOrder; late: boolean }
+	| { outcome: "appointment_paid"; payment: DrugstorePayment; appointmentId: number; late: boolean }
+	| { outcome: "package_paid"; payment: DrugstorePayment; purchaseId: string; late: boolean };
 
-export const referenceFor = (purpose: PaymentPurpose) => `${purpose === "order" ? "EXP-OD-" : "EXP-WF-"}${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
+const REFERENCE_PREFIX: Record<PaymentPurpose, string> = { order: "EXP-OD-", wallet_funding: "EXP-WF-", appointment: "EXP-AP-", health_package: "EXP-HP-" };
+export const referenceFor = (purpose: PaymentPurpose) => `${REFERENCE_PREFIX[purpose]}${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
 
 export class DrugstorePaymentService {
 	/**
@@ -186,6 +189,18 @@ export class DrugstorePaymentService {
 			// Money arriving after we gave up (expired / cancelled) is still applied, and flagged as late
 			const late = payment.status !== "pending";
 
+			// A consultation payment books its appointment (or, if the time is no longer available, goes to the wallet)
+			if (payment.purpose === "appointment") {
+				const { AppointmentPaymentService } = await import("../appointment/AppointmentPayment.service");
+				return AppointmentPaymentService.applyExternalPayment(payment, options, late, t);
+			}
+
+			// A health package payment hands the package over (or goes to the wallet if the purchase is no longer waiting)
+			if (payment.purpose === "health_package") {
+				const { HealthPackagesService } = await import("../health_packages/HealthPackages.service");
+				return HealthPackagesService.applyExternalPayment(payment, options, late, t);
+			}
+
 			// An order payment goes to its order only while that order is still waiting for this very payment. If the order was
 			// cancelled (or paid some other way) the money is kept safe in the customer's wallet instead, flagged late.
 			if (payment.purpose === "order" && payment.orderId) {
@@ -218,7 +233,7 @@ export class DrugstorePaymentService {
 	}
 
 	/** Put the money in the customer's wallet (top-ups, and order payments that arrived after their order was cancelled). */
-	private static async creditWallet(payment: DrugstorePayment, options: { source: "confirm" | "webhook" | "sweeper"; paidKobo: number }, late: boolean, t: Transaction): Promise<SettleResult> {
+	static async creditWallet(payment: DrugstorePayment, options: { source: "confirm" | "webhook" | "sweeper"; paidKobo: number }, late: boolean, t: Transaction): Promise<SettleResult> {
 		const wallet = await this.lockWallet(payment.userId, t);
 
 		// Defence in depth: if this reference was already credited, repair the payment row and do not credit again
@@ -232,6 +247,7 @@ export class DrugstorePaymentService {
 		}
 
 		const forOrder = payment.purpose === "order";
+		const forAppointment = payment.purpose === "appointment";
 		const newBalance = wallet.balance + payment.amountKobo;
 		await wallet.update({ balance: newBalance }, { transaction: t });
 		await DrugstoreWalletTransaction.create(
@@ -241,12 +257,18 @@ export class DrugstorePaymentService {
 				amount: payment.amountKobo,
 				balanceAfter: newBalance,
 				reference: payment.reference,
+				kind: forOrder ? "order_refund" : payment.purpose === "health_package" ? "health_package_refund" : forAppointment ? "consultation_refund" : "topup",
 				description: forOrder
 					? "Payment for an order that was no longer waiting, returned to your wallet"
-					: late
+					: payment.purpose === "health_package"
+						? "Payment for a health package that could not be completed, returned to your wallet"
+						: forAppointment
+						? "Payment for an appointment that could not be booked, returned to your wallet"
+						: late
 						? "Wallet top-up via Paga (payment received late)"
 						: "Wallet top-up via Paga",
 				orderId: null,
+				appointmentId: forAppointment ? Number((payment.metadata as any)?.appointmentId) || null : null,
 			},
 			{ transaction: t }
 		);

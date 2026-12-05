@@ -54,4 +54,8 @@ export class DoctorReview extends Model<DoctorReview> {
 
 	@Column(DataType.STRING)
 	declare reviewerAvatarUrl: string | null;
+
+	// How many people marked this review helpful (kept in step with doctor_review_votes in one transaction)
+	@Column({ type: DataType.INTEGER, defaultValue: 0 })
+	declare helpfulCount: number;
 }
