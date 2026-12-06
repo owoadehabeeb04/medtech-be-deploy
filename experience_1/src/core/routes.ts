@@ -33,6 +33,7 @@ import drugstoreRouter from "../modules/drugstore/Drugstore.route";
 import paymentsRouter from "../modules/payments/Payments.route";
 import reconciliationRouter from "../modules/payments/Reconciliation.route";
 import jobsRouter from "../modules/jobs/Jobs.route";
+import seedRouter from "../modules/seed/Seed.route";
 import { internalAuthMiddleware } from "../middlewares/internal-auth.middleware";
 
 export default function (app: Application) {
@@ -84,6 +85,8 @@ export default function (app: Application) {
 		// Admin read-only reports, protected by the internal signature until the admin login exists
 		router.use("/admin/reconciliation", internalAuthMiddleware, reconciliationRouter);
 		router.use("/admin/jobs", internalAuthMiddleware, jobsRouter);
+		// Staging test data (appointment requests for the doctor app). Only exists when SEED_ENABLED=true
+		if (process.env.SEED_ENABLED === "true") router.use("/admin/seed", internalAuthMiddleware, seedRouter);
 	});
 
 	app.use(root.export());
