@@ -25,7 +25,7 @@ const LAST = ["Okafor", "Adeyemi", "Bello", "Nwosu", "Balogun", "Eze", "Ibrahim"
 const SYMPTOMS = [["Headache", "Fever"], ["Cough", "Sore throat"], ["Back pain"], ["Skin rash"], ["Stomach ache", "Nausea"], ["Fatigue"], ["Chest tightness"], ["Dizziness"]];
 
 type Step = { n: number; patient: string; startsAt?: string; target: string; id?: number; ok: boolean; note?: string };
-export type SeedRun = { runId: string; state: "running" | "done" | "failed"; startedAt: string; finishedAt?: string; error?: string; patients: string[]; steps: Step[]; summary?: Record<string, number> };
+export type SeedRun = { runId: string; state: "running" | "done" | "failed"; startedAt: string; finishedAt?: string; error?: string; patients: string[]; changes: string[]; steps: Step[]; summary?: Record<string, number> };
 
 let lastRun: SeedRun | null = null;
 export const getLastSeedRun = () => lastRun;
@@ -52,6 +52,32 @@ const findDoctor = async (email: string): Promise<number> => {
 	const doctor = await User.findOne({ where: { email: email.toLowerCase().trim() } });
 	if (!doctor) throw new Error(`No account with email ${email}`);
 	return Number(doctor.id);
+};
+
+/**
+ * Fills in only what is missing so the test doctor can be booked: finished onboarding, a consultation rate and a speciality. What it changed is
+ * written to the run's "changes" so nothing happens quietly.
+ */
+const makeBookable = async (doctorId: number, run: SeedRun) => {
+	const [profile] = (await db().query(`SELECT onboarding_completed FROM doctor_profiles WHERE user_id = :id`, { replacements: { id: doctorId }, type: QueryTypes.SELECT })) as any[];
+	if (!profile) throw new Error("This account has no doctor profile, so it is not a doctor account.");
+	if (!profile.onboarding_completed) {
+		await db().query(`UPDATE doctor_profiles SET onboarding_completed = true, updated_at = now() WHERE user_id = :id`, { replacements: { id: doctorId } });
+		run.changes.push("onboarding marked complete");
+	}
+	const [rate] = (await db().query(`SELECT id FROM doctor_consultation_rates WHERE doctor_id = :id AND is_active = true`, { replacements: { id: doctorId }, type: QueryTypes.SELECT })) as any[];
+	if (!rate) {
+		await db().query(`INSERT INTO doctor_consultation_rates (doctor_id, amount_kobo, duration_minutes, is_active, created_at, updated_at) VALUES (:id, 500000, 60, true, now(), now())`, { replacements: { id: doctorId } });
+		run.changes.push("consultation rate set to 5,000 naira per 60 minutes");
+	}
+	const [speciality] = (await db().query(`SELECT 1 AS ok FROM user_specialities us JOIN specialities s ON s.id = us.speciality_id WHERE us.user_id = :id AND us.is_active IS NOT FALSE AND s.is_active IS NOT FALSE`, { replacements: { id: doctorId }, type: QueryTypes.SELECT })) as any[];
+	if (!speciality) {
+		const [general] = (await db().query(`SELECT id FROM specialities WHERE key = 'general-consultation' LIMIT 1`, { type: QueryTypes.SELECT })) as any[];
+		if (general) {
+			await db().query(`INSERT INTO user_specialities (user_id, speciality_id, is_active) VALUES (:id, :spec, true)`, { replacements: { id: doctorId, spec: general.id } });
+			run.changes.push("speciality set to general consultation");
+		}
+	}
 };
 
 /** A consultant is listed only with opening hours, a rate and a speciality, so this is read after the hours are in place. */
@@ -85,7 +111,7 @@ const fundWallet = async (userId: number, amountKobo: number) => {
 };
 
 export const startSeed = (input: { doctorEmail: string; patients?: number; requests?: number }): SeedRun => {
-	const run: SeedRun = { runId: crypto.randomBytes(4).toString("hex"), state: "running", startedAt: new Date().toISOString(), patients: [], steps: [] };
+	const run: SeedRun = { runId: crypto.randomBytes(4).toString("hex"), state: "running", startedAt: new Date().toISOString(), patients: [], changes: [], steps: [] };
 	lastRun = run;
 	void execute(run, input).catch((error) => {
 		run.state = "failed";
@@ -107,6 +133,7 @@ const execute = async (run: SeedRun, input: { doctorEmail: string; patients?: nu
 		if (!result.status) throw new Error(`Could not set opening hours: ${result.message}`);
 	}
 
+	await makeBookable(doctorId, run);
 	const doctor = { id: doctorId, types: await listedTypes(doctorId) };
 	if (!doctor.types.length) throw new Error("This doctor offers no consultation types.");
 
