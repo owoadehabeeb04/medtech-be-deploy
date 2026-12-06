@@ -6,7 +6,6 @@ import { Op } from "sequelize";
 import { applicationConfig } from "../../config";
 import { AUTH_ROLE, OTP_PURPOSE, USER_STATUS } from "../../constants/constant";
 import { RESPONSE_MESSAGES } from "../../constants/response";
-import { UserVerification } from "../user_verification/UserVerification.model";
 import { UserVerificationService } from "../user_verification/UserVerification.service";
 import { User } from "../users/User.model";
 import { UserAuth } from "./UserAuth.model";
@@ -402,7 +401,7 @@ export class UserAuthService {
 		if (sessionError) {
 			return sessionError;
 		}
-		const session = await UserVerification.getSession(sessionId);
+		const session = await UserVerificationService.getSession(sessionId);
 		if (!session) return { status: false, code: 400, message: RESPONSE_MESSAGES.SESSION_NOT_FOUND };
 
 		const otp = genRandomNumber(4);
@@ -471,7 +470,7 @@ export class UserAuthService {
 		if (sessionError) {
 			return sessionError;
 		}
-		const session = await UserVerification.getSession(data.sessionId);
+		const session = await UserVerificationService.getSession(data.sessionId);
 		if (!session) return { status: false, code: 400, message: RESPONSE_MESSAGES.SESSION_NOT_FOUND };
 
 		if (data.password !== data.confirmPassword) {
@@ -755,7 +754,7 @@ export class UserAuthService {
 		if (sessionError) {
 			return sessionError;
 		}
-		const session = await UserVerification.getSession(data.sessionId);
+		const session = await UserVerificationService.getSession(data.sessionId);
 		if (!session) return { status: false, code: 400, message: RESPONSE_MESSAGES.SESSION_NOT_FOUND };
 
 		if (data.newPassword !== data.confirmPassword) {
