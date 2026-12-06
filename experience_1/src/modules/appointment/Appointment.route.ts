@@ -25,6 +25,7 @@ import {
 	getSchedule,
 	getScheduleCalendar,
 	listRequests,
+	listAccepted,
 	rescheduleDoctorAppointment,
 	startAppointment,
 } from "./AppointmentDoctor.controller";
@@ -56,6 +57,7 @@ export default router;
 export const doctorAppointmentsRouter = express.Router();
 doctorAppointmentsRouter.use(verifyToken, requireRole(AUTH_ROLE.DOCTOR));
 doctorAppointmentsRouter.get("/appointment-requests", listRequests);
+doctorAppointmentsRouter.get("/accepted-appointments", listAccepted);
 doctorAppointmentsRouter.get("/schedule/calendar", getScheduleCalendar);
 doctorAppointmentsRouter.get("/schedule", getSchedule);
 doctorAppointmentsRouter.get("/appointments/:id", getDoctorAppointment);

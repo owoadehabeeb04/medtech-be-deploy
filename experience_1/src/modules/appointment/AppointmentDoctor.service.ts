@@ -93,6 +93,19 @@ const REQUEST_SORT: SortColumn[] = [
 	{ column: "a.id", direction: "ASC", cast: "int", rowKey: "id" },
 ];
 
+const ACCEPTED_SORT_ASC: SortColumn[] = REQUEST_SORT;
+const ACCEPTED_SORT_DESC: SortColumn[] = [
+	{ column: "a.schedule_date", direction: "DESC", cast: "timestamptz", rowKey: "schedule_date_raw" },
+	{ column: "a.id", direction: "DESC", cast: "int", rowKey: "id" },
+];
+// "accepted" = the doctor said yes. status picks which stage of that: still to happen (default), under way, finished, or all of them.
+const ACCEPTED_STATUS: Record<string, string[]> = {
+	confirmed: ["confirmed"],
+	in_progress: ["checked_in", "in_progress"],
+	completed: ["completed"],
+	all: ["confirmed", "checked_in", "in_progress", "completed"],
+};
+
 export class AppointmentDoctorService {
 	// ---------------------------------------------------------------------------------------------------------------- reading
 
@@ -118,6 +131,62 @@ export class AppointmentDoctorService {
 			data: {
 				items: page.map((row) => serializeForDoctor(row, now)),
 				nextCursor: hasMore && last ? encodeCursor(REQUEST_SORT.map((item) => (item.cast === "int" ? Number(last[item.rowKey]) : String(last[item.rowKey])))) : null,
+			},
+		};
+	}
+
+	/** Appointments the doctor accepted, filtered by Lagos calendar day(s) and stage, with cursor paging. */
+	static async accepted(doctorId: number, query: Record<string, any>): Promise<ApiResponse> {
+		const limit = clampLimit(query.limit);
+		const stage = query.status === undefined || query.status === "" ? "confirmed" : String(query.status);
+		const statuses = ACCEPTED_STATUS[stage];
+		if (!statuses) return fail(400, "status must be confirmed, in_progress, completed or all");
+		const sort = query.order === "desc" ? ACCEPTED_SORT_DESC : query.order === undefined || query.order === "" || query.order === "asc" ? ACCEPTED_SORT_ASC : null;
+		if (!sort) return fail(400, "order must be asc or desc");
+
+		const replacements: Record<string, unknown> = { doctorId, statuses, limit: limit + 1 };
+		const where = ["a.medic_id = :doctorId", "a.status IN (:statuses)"];
+		if (query.date !== undefined && query.date !== "" && (query.from || query.to)) return fail(400, "Use either date, or from and to");
+		if (query.date) {
+			const day = parseLocalDate(String(query.date), DEFAULT_TIMEZONE);
+			if (!day) return fail(400, "date must be a real calendar date like 2026-12-07");
+			replacements.start = localToInstant(day, 0);
+			replacements.end = localToInstant(day.plus({ days: 1 }), 0);
+			where.push("a.schedule_date >= :start AND a.schedule_date < :end");
+		} else {
+			if (query.from) {
+				const from = parseLocalDate(String(query.from), DEFAULT_TIMEZONE);
+				if (!from) return fail(400, "from must be a real calendar date like 2026-12-07");
+				replacements.start = localToInstant(from, 0);
+				where.push("a.schedule_date >= :start");
+			}
+			if (query.to) {
+				const to = parseLocalDate(String(query.to), DEFAULT_TIMEZONE);
+				if (!to) return fail(400, "to must be a real calendar date like 2026-12-07");
+				replacements.end = localToInstant(to.plus({ days: 1 }), 0);
+				where.push("a.schedule_date < :end");
+			}
+			if (replacements.start && replacements.end && (replacements.end as Date) <= (replacements.start as Date)) return fail(400, "to must not be before from");
+			// With no dates, the default "still to happen" view starts now
+			if (!query.from && !query.to && stage === "confirmed") where.push("a.schedule_date >= now() - interval '1 hour'");
+		}
+		if (query.cursor !== undefined && query.cursor !== "") {
+			const values = decodeCursor(query.cursor, sort);
+			if (!values) return fail(400, "cursor is not valid for this list");
+			where.push(keysetPredicate(sort, values, replacements));
+		}
+		const rows = (await db().query(`${DOCTOR_SELECT} WHERE ${where.join(" AND ")} ORDER BY ${orderBy(sort)} LIMIT :limit`, { replacements, type: QueryTypes.SELECT })) as any[];
+		const hasMore = rows.length > limit;
+		const page = hasMore ? rows.slice(0, limit) : rows;
+		const last = page[page.length - 1];
+		return {
+			status: true,
+			code: 200,
+			message: "Accepted appointments retrieved successfully",
+			data: {
+				timezone: DEFAULT_TIMEZONE,
+				items: page.map((row) => serializeForDoctor(row, new Date())),
+				nextCursor: hasMore && last ? encodeCursor(sort.map((item) => (item.cast === "int" ? Number(last[item.rowKey]) : String(last[item.rowKey])))) : null,
 			},
 		};
 	}
