@@ -1,0 +1,227 @@
+import { QueryTypes } from "sequelize";
+import { DateTime } from "luxon";
+import crypto from "crypto";
+import { User } from "../users/User.model";
+import { UserAuthService } from "../user_auth/UserAuth.service";
+import { AvailabilityService } from "../availability/Availability.service";
+import { AppointmentBookingService } from "../appointment/AppointmentBooking.service";
+import { AppointmentPaymentService } from "../appointment/AppointmentPayment.service";
+import { AppointmentDoctorService } from "../appointment/AppointmentDoctor.service";
+import { DrugstorePaymentService } from "../payments/DrugstorePayment.service";
+import { DoctorDirectoryService } from "../consultants/DoctorDirectory.service";
+import { DrugstoreWalletTransaction } from "../drugstore/DrugstoreWalletTransaction.model";
+
+/**
+ * Test data for the doctor app: appointment requests from several patients, in different states. Everything goes through the real booking,
+ * payment and doctor services (so events, bell entries, chat threads and earnings are created exactly as in real use). Every appointment is
+ * marked "[seed]" in additional_info, and the patients use seed.patientN@yopmail.com, so remove() can take it all away again.
+ * Meant for staging only: the route is behind the internal signature check and SEED_ENABLED=true.
+ */
+
+const TAG = "[seed]";
+const PASSWORD = "Seed#Patient2026";
+const FIRST = ["Ada", "Bola", "Chidi", "Dayo", "Efe", "Funmi", "Gbenga", "Halima", "Ife", "Jide", "Kemi", "Lola", "Musa", "Ngozi", "Obi", "Peju", "Qudus", "Rita", "Sade", "Tunde"];
+const LAST = ["Okafor", "Adeyemi", "Bello", "Nwosu", "Balogun", "Eze", "Ibrahim", "Okonkwo", "Salami", "Yusuf"];
+const SYMPTOMS = [["Headache", "Fever"], ["Cough", "Sore throat"], ["Back pain"], ["Skin rash"], ["Stomach ache", "Nausea"], ["Fatigue"], ["Chest tightness"], ["Dizziness"]];
+
+type Step = { n: number; patient: string; startsAt?: string; target: string; id?: number; ok: boolean; note?: string };
+export type SeedRun = { runId: string; state: "running" | "done" | "failed"; startedAt: string; finishedAt?: string; error?: string; patients: string[]; steps: Step[]; summary?: Record<string, number> };
+
+let lastRun: SeedRun | null = null;
+export const getLastSeedRun = () => lastRun;
+
+const db = () => User.sequelize!;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const planFor = (requests: number): string[] => {
+	// about 60% stay pending (what the doctor has to answer); the rest are spread through the list to cover the other screens
+	const others = [
+		...Array(Math.round(requests * 0.16)).fill("confirmed"),
+		...Array(Math.round(requests * 0.12)).fill("completed"),
+		...Array(Math.round(requests * 0.08)).fill("declined"),
+		...Array(Math.max(1, Math.round(requests * 0.04))).fill("cancelled"),
+	] as string[];
+	const plan: string[] = Array(requests).fill("pending");
+	others.forEach((state, k) => {
+		plan[Math.min(requests - 1, Math.floor(((k + 0.5) * requests) / others.length))] = state;
+	});
+	return plan;
+};
+
+const findDoctor = async (email: string): Promise<number> => {
+	const doctor = await User.findOne({ where: { email: email.toLowerCase().trim() } });
+	if (!doctor) throw new Error(`No account with email ${email}`);
+	return Number(doctor.id);
+};
+
+/** A consultant is listed only with opening hours, a rate and a speciality, so this is read after the hours are in place. */
+const listedTypes = async (doctorId: number): Promise<string[]> => {
+	await DoctorDirectoryService.refresh([doctorId]).catch((): void => undefined);
+	const [row] = (await db().query(`SELECT consultation_type_keys, is_listed FROM doctor_directory WHERE doctor_id = :id`, { replacements: { id: doctorId }, type: QueryTypes.SELECT })) as any[];
+	if (!row?.is_listed) throw new Error("This doctor is not listed (needs a consultation rate, a speciality and finished onboarding). Set those in the doctor app first.");
+	return (row.consultation_type_keys as string[]) || [];
+};
+
+const ensurePatient = async (n: number): Promise<{ id: number; name: string; email: string }> => {
+	const email = `seed.patient${n}@yopmail.com`;
+	const firstName = FIRST[(n - 1) % FIRST.length];
+	const lastName = LAST[(n - 1) % LAST.length];
+	let user = await User.findOne({ where: { email } });
+	if (!user) {
+		await UserAuthService.register({ firstName, lastName, email, phoneNumber: `+23480${String(10000000 + n * 7919).slice(0, 8)}`, password: PASSWORD, confirmPassword: PASSWORD, role: "consumer" } as any);
+		user = await User.findOne({ where: { email } });
+	}
+	if (!user) throw new Error(`Could not create ${email}`);
+	return { id: Number(user.id), name: `${firstName} ${lastName}`, email };
+};
+
+const fundWallet = async (userId: number, amountKobo: number) => {
+	await db().transaction(async (t) => {
+		const wallet = await DrugstorePaymentService.lockWallet(userId, t);
+		const balance = Number(wallet.balance) + amountKobo;
+		await wallet.update({ balance }, { transaction: t });
+		await DrugstoreWalletTransaction.create({ walletId: wallet.id, type: "credit", amount: amountKobo, balanceAfter: balance, reference: `seed-${crypto.randomBytes(8).toString("hex")}`, description: "Test credit (seed)", orderId: null, appointmentId: null, kind: "topup" } as any, { transaction: t });
+	});
+};
+
+export const startSeed = (input: { doctorEmail: string; patients?: number; requests?: number }): SeedRun => {
+	const run: SeedRun = { runId: crypto.randomBytes(4).toString("hex"), state: "running", startedAt: new Date().toISOString(), patients: [], steps: [] };
+	lastRun = run;
+	void execute(run, input).catch((error) => {
+		run.state = "failed";
+		run.error = (error as Error).message;
+		run.finishedAt = new Date().toISOString();
+	});
+	return run;
+};
+
+const execute = async (run: SeedRun, input: { doctorEmail: string; patients?: number; requests?: number }) => {
+	const patientCount = Math.min(Math.max(Number(input.patients) || 10, 1), 30);
+	const requests = Math.min(Math.max(Number(input.requests) || 25, 1), 60);
+	const doctorId = await findDoctor(input.doctorEmail);
+
+	// Without weekly hours there is nothing to book into: open Monday to Saturday, 09:00 to 17:00
+	const [rules] = (await db().query(`SELECT count(*)::int AS n FROM doctor_availability_rules WHERE doctor_id = :id`, { replacements: { id: doctorId }, type: QueryTypes.SELECT })) as any[];
+	if (!rules.n) {
+		const result = await AvailabilityService.replaceWeekly(doctorId, [1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, ranges: [{ start: "09:00", end: "17:00" }] })));
+		if (!result.status) throw new Error(`Could not set opening hours: ${result.message}`);
+	}
+
+	const doctor = { id: doctorId, types: await listedTypes(doctorId) };
+	if (!doctor.types.length) throw new Error("This doctor offers no consultation types.");
+
+	const patients = [];
+	for (let n = 1; n <= patientCount; n += 1) {
+		patients.push(await ensurePatient(n));
+		run.patients.push(patients[n - 1].email);
+	}
+
+	const today = DateTime.now().setZone("Africa/Lagos");
+	const free = await AvailabilityService.freeSlots(doctor.id, today.toFormat("yyyy-LL-dd"), today.plus({ days: 20 }).toFormat("yyyy-LL-dd"));
+	const soonest = Date.now() + 3 * 3600_000; // a visit that will be moved around "now" must not collide with a slot that starts soon
+	const slots: string[] = ((free.data as any)?.days || []).flatMap((day: any) => day.slots.map((slot: any) => slot.startsAt)).filter((startsAt: string) => new Date(startsAt).getTime() > soonest);
+	if (slots.length < requests) throw new Error(`Only ${slots.length} free slots in the next 3 weeks, need ${requests}. Add opening hours or lower the number of requests.`);
+	// spread the picks across the whole window instead of taking the earliest ones
+	const stride = slots.length / requests;
+	const picks = Array.from({ length: requests }, (_, i) => slots[Math.floor(i * stride)]);
+
+	const plan = planFor(requests);
+	for (let i = 0; i < requests; i += 1) {
+		const patient = patients[i % patients.length];
+		const target = plan[i];
+		const step: Step = { n: i + 1, patient: patient.email, startsAt: picks[i], target, ok: false };
+		run.steps.push(step);
+		try {
+			const booked = await AppointmentBookingService.book(patient.id, {
+				doctorId: doctor.id,
+				consultationType: doctor.types[i % doctor.types.length],
+				patientKind: "self",
+				patientName: patient.name,
+				gender: i % 2 ? "female" : "male",
+				age: 20 + ((i * 7) % 45),
+				startsAt: picks[i],
+				symptoms: SYMPTOMS[i % SYMPTOMS.length],
+				additionalInfo: `${TAG} Test request ${i + 1} from ${patient.name}`,
+			});
+			if (!booked.status) throw new Error(`book: ${booked.message}`);
+			const appointment = booked.data as any;
+			const id = Number(appointment.appointmentId ?? appointment.id);
+			step.id = id;
+
+			await fundWallet(patient.id, Number(appointment.totalKobo ?? appointment.amounts?.totalKobo ?? 0) || 5_000_000);
+			const paid = await AppointmentPaymentService.payWithWallet(patient.id, id);
+			if (!paid.status) throw new Error(`pay: ${paid.message}`);
+
+			if (target === "confirmed") await mustWork(AppointmentDoctorService.accept(doctor.id, id), "accept");
+			if (target === "declined") await mustWork(AppointmentDoctorService.decline(doctor.id, id, "Seed: not available at this time"), "decline");
+			if (target === "cancelled") await mustWork(AppointmentBookingService.cancel(patient.id, id, { reasonCode: "personal_reasons" }), "cancel");
+			if (target === "completed") {
+				await mustWork(AppointmentDoctorService.accept(doctor.id, id), "accept");
+				// Put the visit around "now" so the real start and complete steps accept it, then move the finished visit back into the past
+				await db().query(`UPDATE appointments SET schedule_date = now() - interval '20 minutes', ends_at = now() + interval '40 minutes' WHERE id = :id`, { replacements: { id } });
+				await mustWork(AppointmentDoctorService.start(doctor.id, id), "start");
+				await mustWork(AppointmentDoctorService.complete(doctor.id, id), "complete");
+				const back = `${1 + i} days`;
+				await db().query(
+					`UPDATE appointments SET schedule_date = schedule_date - :back::interval, ends_at = ends_at - :back::interval, started_at = started_at - :back::interval, completed_at = completed_at - :back::interval, paid_at = paid_at - :back::interval, accepted_at = accepted_at - :back::interval WHERE id = :id`,
+					{ replacements: { id, back } }
+				);
+				await db().query(`UPDATE doctor_earnings SET created_at = created_at - :back::interval WHERE appointment_id = :id`, { replacements: { id, back } });
+			}
+			step.ok = true;
+		} catch (error) {
+			step.note = (error as Error).message;
+		}
+		await sleep(50);
+	}
+
+	run.summary = run.steps.reduce<Record<string, number>>((acc, step) => {
+		const key = step.ok ? step.target : "failed";
+		acc[key] = (acc[key] || 0) + 1;
+		return acc;
+	}, {});
+	run.state = "done";
+	run.finishedAt = new Date().toISOString();
+};
+
+const mustWork = async (call: Promise<{ status: boolean; message?: string }>, label: string) => {
+	const result = await call;
+	if (!result.status) throw new Error(`${label}: ${result.message}`);
+};
+
+/** Removes everything the seed made: appointments tagged [seed] and what hangs off them, then the seed patients (when nothing else uses them). */
+export const removeSeed = async (): Promise<Record<string, number>> => {
+	const out: Record<string, number> = {};
+	const ids = ((await db().query(`SELECT id FROM appointments WHERE additional_info LIKE :tag`, { replacements: { tag: `${TAG}%` }, type: QueryTypes.SELECT })) as any[]).map((row) => Number(row.id));
+	const patientIds = ((await db().query(`SELECT id FROM users WHERE email LIKE 'seed.patient%@yopmail.com'`, { type: QueryTypes.SELECT })) as any[]).map((row) => Number(row.id));
+	const run = async (key: string, sql: string, replacements: Record<string, unknown>) => {
+		try {
+			const [, meta] = (await db().query(sql, { replacements })) as any;
+			out[key] = Number(meta?.rowCount ?? 0);
+		} catch (error) {
+			out[key] = -1;
+			out[`${key}Error`] = 0;
+			console.warn(`[Seed] cleanup ${key}:`, (error as Error).message);
+		}
+	};
+	if (ids.length) {
+		await run("notifications", `DELETE FROM doctor_notifications WHERE appointment_id IN (:ids)`, { ids });
+		await run("earnings", `DELETE FROM doctor_earnings WHERE appointment_id IN (:ids)`, { ids });
+		await run("refunds", `DELETE FROM drugstore_refunds WHERE appointment_id IN (:ids)`, { ids });
+		await run("walletTransactions", `DELETE FROM drugstore_wallet_transactions WHERE appointment_id IN (:ids)`, { ids });
+		await run("messages", `DELETE FROM messages WHERE appointment_id IN (:ids)`, { ids });
+		await run("events", `DELETE FROM appointment_events WHERE appointment_id IN (:ids)`, { ids });
+		await run("appointments", `DELETE FROM appointments WHERE id IN (:ids)`, { ids });
+	}
+	if (patientIds.length) {
+		await run("conversations", `DELETE FROM conversations WHERE patient_id IN (:patientIds)`, { patientIds });
+		await run("seedPatientCredits", `DELETE FROM drugstore_wallet_transactions WHERE description = 'Test credit (seed)'`, {});
+		await run("payments", `DELETE FROM drugstore_payments WHERE user_id IN (:patientIds) AND purpose = 'appointment'`, { patientIds });
+		await run("wallets", `DELETE FROM drugstore_wallets WHERE user_id IN (:patientIds)`, { patientIds });
+		await run("userTokens", `DELETE FROM user_tokens WHERE user_id IN (:patientIds)`, { patientIds });
+		await run("patientProfiles", `DELETE FROM user_profiles WHERE user_id IN (:patientIds)`, { patientIds });
+		await run("patientAuth", `DELETE FROM user_auths WHERE user_id IN (:patientIds)`, { patientIds });
+		await run("patients", `DELETE FROM users WHERE id IN (:patientIds)`, { patientIds });
+	}
+	return out;
+};
