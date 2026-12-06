@@ -195,7 +195,57 @@ export class AppointmentDoctorService {
 		if (!Number.isInteger(appointmentId) || appointmentId <= 0) return fail(404, "We could not find that appointment. It may have been removed, or it belongs to another account.", { code: "APPOINTMENT_NOT_FOUND" });
 		const [row] = (await db().query(`${DOCTOR_SELECT} WHERE a.id = :appointmentId AND a.medic_id = :doctorId AND a.status <> 'awaiting_payment'`, { replacements: { appointmentId, doctorId }, type: QueryTypes.SELECT })) as any[];
 		if (!row) return fail(404, "We could not find that appointment. It may have been removed, or it belongs to another account.", { code: "APPOINTMENT_NOT_FOUND" });
-		return { status: true, code: 200, message: "Appointment retrieved successfully", data: serializeForDoctor(row, new Date()) };
+		const base = serializeForDoctor(row, new Date());
+		const q = (text: string) => db().query(text, { replacements: { appointmentId, doctorId, patientId: row.appointment_booked_by }, type: QueryTypes.SELECT }) as Promise<any[]>;
+		const [[extra], [earning], [conversation], [review], events] = await Promise.all([
+			q(`SELECT a.created_at, a.service_charge_kobo, a.total_kobo, a.paid_kobo, a.refunded_kobo, a.declined_at, a.cancelled_at, a.started_at, a.completed_at, a.reschedule_count,
+			          u.first_name AS booker_first_name, u.last_name AS booker_last_name
+			     FROM appointments a LEFT JOIN users u ON u.id = a.appointment_booked_by WHERE a.id = :appointmentId`),
+			q(`SELECT amount_kobo, status, release_at, released_at FROM doctor_earnings WHERE appointment_id = :appointmentId AND doctor_id = :doctorId ORDER BY id DESC LIMIT 1`),
+			q(`SELECT id, doctor_unread, last_message_at, last_message_preview FROM conversations WHERE doctor_id = :doctorId AND patient_id = :patientId LIMIT 1`),
+			q(`SELECT rating, comment, created_at FROM doctor_reviews WHERE appointment_id = :appointmentId AND doctor_id = :doctorId LIMIT 1`),
+			q(`SELECT type, actor_type, created_at FROM appointment_events WHERE appointment_id = :appointmentId ORDER BY created_at, id`),
+		]);
+		const iso = (value: any) => (value ? new Date(value).toISOString() : null);
+		const kobo = (value: any) => (value === null || value === undefined ? null : Number(value));
+		const booker = [extra?.booker_first_name, extra?.booker_last_name].filter(Boolean).join(" ") || null;
+		return {
+			status: true,
+			code: 200,
+			message: "Appointment retrieved successfully",
+			data: {
+				...base,
+				// For a dependent or a pet, the account holder who made the booking
+				bookedBy: base.patient.kind === "self" ? null : booker,
+				bookedAt: iso(extra?.created_at),
+				rescheduleCount: Number(extra?.reschedule_count || 0),
+				payment: {
+					consultationFeeKobo: base.rateKobo,
+					serviceChargeKobo: kobo(extra?.service_charge_kobo),
+					totalKobo: kobo(extra?.total_kobo),
+					paidKobo: kobo(extra?.paid_kobo),
+					refundedKobo: kobo(extra?.refunded_kobo) || 0,
+					paidAt: base.paidAt,
+				},
+				// What the doctor earns from this appointment, and when it can be withdrawn
+				earning: earning
+					? { amountKobo: Number(earning.amount_kobo), status: earning.status, availableAt: iso(earning.release_at), releasedAt: iso(earning.released_at) }
+					: null,
+				timeline: {
+					paidAt: base.paidAt,
+					acceptedAt: iso(row.accepted_at),
+					declinedAt: iso(extra?.declined_at),
+					startedAt: iso(extra?.started_at),
+					completedAt: iso(extra?.completed_at),
+					cancelledAt: iso(extra?.cancelled_at),
+				},
+				conversation: conversation
+					? { conversationId: String(conversation.id), unread: Number(conversation.doctor_unread || 0), lastMessageAt: iso(conversation.last_message_at), lastMessagePreview: conversation.last_message_preview }
+					: null,
+				review: review ? { rating: Number(review.rating), comment: review.comment, createdAt: iso(review.created_at) } : null,
+				history: events.map((event) => ({ type: event.type, by: event.actor_type, at: iso(event.created_at) })),
+			},
+		};
 	}
 
 	/** One local day's appointments (the list under the calendar). Unpaid holds are not shown: they are not the doctor's yet. */

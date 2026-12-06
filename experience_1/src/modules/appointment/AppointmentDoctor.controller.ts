@@ -56,6 +56,7 @@ export const listAccepted: RequestHandler = async (req, res, next) => respond(re
  *     summary: One appointment, for the doctor (the Appointment screen with Patient ID, name, age, sex, date, time, duration)
  *     description: >
  *       patient.patientId is a short code for the patient's account. actions says which buttons to show: canAccept, canDecline, canStart (from 15 minutes before the start until the end), canComplete, canReschedule, canCancel.
+ *       Also returns: bookedBy (account holder, for a dependent or pet), bookedAt, rescheduleCount, payment (fee, service charge, total, paid, refunded), earning (what the doctor earns, status pending/available/reversed, availableAt), timeline (paid, accepted, declined, started, completed, cancelled times), conversation (conversationId, unread, last message), review (rating and comment, once left) and history (every step with who did it).
  *       Unpaid bookings are not visible to the doctor. Another doctor's appointment is 404.
  *     tags: [Doctor Appointments]
  *     security: [{ bearerAuth: [] }]
