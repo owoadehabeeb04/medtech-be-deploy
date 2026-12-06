@@ -85,7 +85,9 @@ const listedTypes = async (doctorId: number): Promise<string[]> => {
 	await DoctorDirectoryService.refresh([doctorId]).catch((): void => undefined);
 	const [row] = (await db().query(`SELECT consultation_type_keys, is_listed FROM doctor_directory WHERE doctor_id = :id`, { replacements: { id: doctorId }, type: QueryTypes.SELECT })) as any[];
 	if (!row?.is_listed) throw new Error("This doctor is not listed (needs a consultation rate, a speciality and finished onboarding). Set those in the doctor app first.");
-	return (row.consultation_type_keys as string[]) || [];
+	// the listing can carry category keys too; only keys that are real, active consultation types can be booked
+	const active = ((await db().query(`SELECT key FROM consultation_types WHERE is_active = true`, { type: QueryTypes.SELECT })) as any[]).map((r) => String(r.key));
+	return ((row.consultation_type_keys as string[]) || []).filter((key) => active.includes(key));
 };
 
 const ensurePatient = async (n: number): Promise<{ id: number; name: string; email: string }> => {
