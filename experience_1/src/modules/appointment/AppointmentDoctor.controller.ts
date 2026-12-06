@@ -25,6 +25,32 @@ export const listRequests: RequestHandler = async (req, res, next) => respond(re
 
 /**
  * @swagger
+ * /api/v1/main/doctor/accepted-appointments:
+ *   get:
+ *     summary: Appointments I have accepted, filtered by date (the doctor's upcoming list)
+ *     description: >
+ *       By default the accepted appointments that are still to happen (status confirmed, from one hour ago onward), soonest first. Filter by one
+ *       Lagos calendar day with date, or a range with from and to (both inclusive). status chooses the stage: confirmed (default), in_progress
+ *       (checked in or under way), completed, or all. order is asc (default) or desc. Cursor paging: pass nextCursor back until it is null.
+ *       Each item has the same shape as in the appointment requests list and the day schedule. Unpaid bookings never appear.
+ *     tags: [Doctor Appointments]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - { in: query, name: date, description: One Lagos calendar day (YYYY-MM-DD). Cannot be combined with from or to., schema: { type: string, example: "2026-12-07" } }
+ *       - { in: query, name: from, description: First day (YYYY-MM-DD, inclusive), schema: { type: string } }
+ *       - { in: query, name: to, description: Last day (YYYY-MM-DD, inclusive), schema: { type: string } }
+ *       - { in: query, name: status, schema: { type: string, enum: [confirmed, in_progress, completed, all], default: confirmed } }
+ *       - { in: query, name: order, schema: { type: string, enum: [asc, desc], default: asc } }
+ *       - { in: query, name: limit, schema: { type: integer, default: 20, maximum: 50 } }
+ *       - { in: query, name: cursor, schema: { type: string } }
+ *     responses:
+ *       200: { description: "{ timezone, items: [appointment], nextCursor }" }
+ *       400: { description: Bad date, status, order or cursor, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+ */
+export const listAccepted: RequestHandler = async (req, res, next) => respond(req, res, next, AppointmentDoctorService.accepted(me(req), req.query as Record<string, any>), "D20");
+
+/**
+ * @swagger
  * /api/v1/main/doctor/appointments/{id}:
  *   get:
  *     summary: One appointment, for the doctor (the Appointment screen with Patient ID, name, age, sex, date, time, duration)
