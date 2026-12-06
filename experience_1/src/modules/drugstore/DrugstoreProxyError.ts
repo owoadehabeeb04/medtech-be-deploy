@@ -31,7 +31,7 @@ export const normalizeDrugstoreProxyError = (error: any): DrugstoreProxyErrorDet
 		if (upstreamStatus === 429) {
 			return {
 				statusCode: 429,
-				message: upstreamMessage || "Merchant service is rate limiting requests. Please retry shortly.",
+				message: upstreamMessage || "The pharmacy service is busy. Please try again in a few seconds.",
 				retryAfter: readRetryAfter(error),
 			};
 		}
@@ -39,26 +39,26 @@ export const normalizeDrugstoreProxyError = (error: any): DrugstoreProxyErrorDet
 		// These indicate a Merchant-to-Merchant authentication/configuration problem,
 		// not that the mobile client itself should authenticate again.
 		if (upstreamStatus === 401 || upstreamStatus === 403 || upstreamStatus >= 500) {
-			return { statusCode: 502, message: "Merchant service returned an error." };
+			return { statusCode: 502, message: "The pharmacy service had a problem. Please try again in a moment." };
 		}
 
 		return {
 			statusCode: upstreamStatus,
-			message: upstreamMessage || "Merchant service rejected the request.",
+			message: upstreamMessage || "The pharmacy service could not accept that request.",
 		};
 	}
 
 	const code = String(error?.code || "").toUpperCase();
 	const message = String(error?.message || "").toLowerCase();
 	if (["ECONNABORTED", "ETIMEDOUT"].includes(code) || message.includes("timeout")) {
-		return { statusCode: 504, message: "Merchant service request timed out." };
+		return { statusCode: 504, message: "The pharmacy service took too long to answer. Please try again." };
 	}
 
 	if (["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ECONNRESET", "ERR_NETWORK"].includes(code)) {
-		return { statusCode: 503, message: "Merchant service is unavailable." };
+		return { statusCode: 503, message: "The pharmacy service is unavailable right now. Please try again shortly." };
 	}
 
-	return { statusCode: 502, message: "Merchant service request failed." };
+	return { statusCode: 502, message: "We could not reach the pharmacy service. Please try again in a moment." };
 };
 
 export const handleDrugstoreProxyError = (

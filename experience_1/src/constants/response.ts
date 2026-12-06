@@ -7,7 +7,7 @@ export enum RESPONSE_MESSAGES {
 	PHONE_ALREADY_REGISTERED = "This phone number is already registered.",
 	ACCOUNT_ALREADY_EXISTS_LOGIN = "An account with this email already exists. Please log in instead.",
 	CUSTOMER_NOT_FOUND = "Customer not found.",
-	INVALID_CREDENTIALS = "Invalid login details. Please try again.",
+	INVALID_CREDENTIALS = "The email or password is incorrect, or you picked the wrong account type (doctor or patient). Please check and try again.",
 	LOGIN_SUCCESSFUL = "Login successful.",
 	PHONE_NOT_FOUND = "We couldn’t find an account linked to this phone number. Please check the number and try again, or create a new account.",
 	PASSWORD_RESET_SUCCESSFUL = "Password reset successful.",

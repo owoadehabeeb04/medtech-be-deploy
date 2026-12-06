@@ -742,7 +742,7 @@ export class DrugstoreService {
 	static async updateCartItem(userId: number, itemId: string, payload: UpdateCartItemDTO): Promise<ApiResponse> {
 		const item = await DrugstoreCartItem.findByPk(itemId, { include: [{ model: DrugstoreCart, as: "cart" }] });
 		if (!item || !item.cart || item.cart.userId !== userId || item.cart.status !== "active") {
-			return { status: false, code: 404, message: "Cart item not found" };
+			return { status: false, code: 404, message: "That item is no longer in your cart." };
 		}
 
 		const product = await this.getMerchantProduct(item.merchantId, item.merchantProductId);
@@ -786,7 +786,7 @@ export class DrugstoreService {
 	static async removeCartItem(userId: number, itemId: string): Promise<ApiResponse> {
 		const item = await DrugstoreCartItem.findByPk(itemId, { include: [{ model: DrugstoreCart, as: "cart" }] });
 		if (!item || !item.cart || item.cart.userId !== userId || item.cart.status !== "active") {
-			return { status: false, code: 404, message: "Cart item not found" };
+			return { status: false, code: 404, message: "That item is no longer in your cart." };
 		}
 
 		await item.destroy();
@@ -1256,7 +1256,7 @@ export class DrugstoreService {
 
 	static async confirmOrderPayment(userId: number, orderId: string, payload: ConfirmOrderPaymentDTO): Promise<ApiResponse> {
 		const order = await DrugstoreOrder.findOne({ where: { id: orderId, userId } });
-		if (!order) return { status: false, code: 404, message: "Order not found" };
+		if (!order) return { status: false, code: 404, message: "We could not find that order. It may belong to another account." };
 
 		if (order.paymentStatus === PAYMENT_PAID && order.paymentReference === payload.paymentReference) {
 			return {
@@ -1443,7 +1443,7 @@ export class DrugstoreService {
 			],
 		});
 
-		if (!order) return { status: false, code: 404, message: "Order not found" };
+		if (!order) return { status: false, code: 404, message: "We could not find that order. It may belong to another account." };
 
 		return {
 			status: true,
@@ -1488,12 +1488,12 @@ export class DrugstoreService {
 			return { status: true, code: 200, message: "Order cancelled. The full amount was refunded to your wallet.", data: updated };
 		}
 		if (refund.outcome === "not_refundable") return { status: false, code: 400, message: refund.message };
-		return { status: false, code: 404, message: "Order not found" };
+		return { status: false, code: 404, message: "We could not find that order. It may belong to another account." };
 	}
 
 	static async cancelOrder(userId: number, orderId: string, payload: CancelOrderDTO): Promise<ApiResponse> {
 		const order = await DrugstoreOrder.findOne({ where: { id: orderId, userId } });
-		if (!order) return { status: false, code: 404, message: "Order not found" };
+		if (!order) return { status: false, code: 404, message: "We could not find that order. It may belong to another account." };
 
 		if (order.deliveryStatus === DELIVERY_CANCELLED) {
 			return {
@@ -1580,7 +1580,7 @@ export class DrugstoreService {
 			where: sourceOrderId ? { sourceOrderId } : { merchantOrderId },
 		});
 		if (!order) {
-			return { status: false, code: 404, message: "Order not found" };
+			return { status: false, code: 404, message: "We could not find that order. It may belong to another account." };
 		}
 
 		// Marks a "pay in store" pickup order as paid once the pharmacy confirms in-person

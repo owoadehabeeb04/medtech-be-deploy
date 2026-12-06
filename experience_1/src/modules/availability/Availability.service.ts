@@ -37,6 +37,7 @@ const cfg = () => applicationConfig.appointments!;
 const MAX_RANGES_PER_DAY = 4;
 const MAX_OVERRIDE_SLOTS = 24;
 const MAX_WINDOW_DAYS = 31;
+const MAX_SANE_DAYS_AHEAD = 365 * 3;
 
 const fail = (code: number, message: string, data?: any): ApiResponse => ({ status: false, code, message, data });
 
@@ -141,7 +142,8 @@ export class AvailabilityService {
 		if (!day) return fail(400, "date must be a real calendar date like 2026-12-07");
 		const today = DateTime.now().setZone(zone).startOf("day");
 		if (day < today) return fail(400, "You cannot change a day that has already passed");
-		if (day > today.plus({ days: cfg().maxAdvanceDays + 60 })) return fail(400, "That date is too far ahead");
+		// There is no booking window any more; this only catches a mistyped year
+		if (day > today.plus({ days: MAX_SANE_DAYS_AHEAD })) return fail(400, "Dates more than 3 years ahead are not accepted. Please check the year.");
 
 		const closed = body.closed === true;
 		let slotMinutes: number[] = [];
@@ -291,7 +293,7 @@ export class AvailabilityService {
 	}
 
 	/** Whether this exact start is a free slot right now (used by booking and reschedule). */
-	static async isSlotFree(doctorId: number, startsAt: Date, durationMinutes: number, now: Date = new Date(), ignoreAppointmentId?: number, transaction?: Transaction): Promise<{ ok: boolean; reason?: string }> {
+	static async isSlotFree(doctorId: number, startsAt: Date, durationMinutes: number, now: Date = new Date(), ignoreAppointmentId?: number, transaction?: Transaction): Promise<{ ok: boolean; reason?: string; code?: string }> {
 		const zone = DEFAULT_TIMEZONE;
 		const local = toLocal(startsAt, zone);
 		if (durationMinutes !== cfg().slotMinutes) return { ok: false, reason: "Unsupported duration" };
@@ -299,7 +301,49 @@ export class AvailabilityService {
 		const days = await AvailabilityService.computeDays(doctorId, day, 1, now, ignoreAppointmentId, transaction);
 		const wanted = startsAt.toISOString();
 		const found = days[0]?.slots.some((slot) => new Date(slot.startsAt).toISOString() === wanted);
-		return found ? { ok: true } : { ok: false, reason: "That time is not available" };
+		if (found) return { ok: true };
+		const why = await AvailabilityService.explainUnavailable(doctorId, startsAt, now, ignoreAppointmentId, transaction);
+		return { ok: false, reason: why.reason, code: why.code };
+	}
+
+	/** Why a time cannot be booked, in words a patient can act on. Only called after the time was found not to be free. */
+	private static async explainUnavailable(doctorId: number, startsAt: Date, now: Date, ignoreAppointmentId?: number, transaction?: Transaction): Promise<{ reason: string; code: string }> {
+		const zone = DEFAULT_TIMEZONE;
+		const shown = (date: Date) => toLocal(date, zone).toFormat("d LLL yyyy, HH:mm");
+		if (startsAt.getTime() <= now.getTime()) return { code: "SLOT_PAST", reason: "That time has already passed. Please choose a time in the future." };
+
+		const earliest = addMinutes(now, cfg().minLeadMinutes);
+		if (startsAt < earliest) {
+			const lead = cfg().minLeadMinutes;
+			const leadText = lead >= 60 && lead % 60 === 0 ? `${lead / 60} hour${lead === 60 ? "" : "s"}` : `${lead} minutes`;
+			return { code: "SLOT_TOO_SOON", reason: `Appointments must be booked at least ${leadText} ahead. The earliest time you can pick right now is ${shown(earliest)} (Lagos time).` };
+		}
+		if (cfg().maxAdvanceDays > 0 && startsAt.getTime() > now.getTime() + cfg().maxAdvanceDays * 24 * 3600 * 1000) {
+			return { code: "SLOT_TOO_FAR", reason: `You can book up to ${cfg().maxAdvanceDays} days ahead. Please choose an earlier date.` };
+		}
+
+		const local = toLocal(startsAt, zone);
+		const day = local.startOf("day");
+		const dateKey = day.toFormat("yyyy-LL-dd");
+		const [rules, override] = await Promise.all([
+			DoctorAvailabilityRule.findAll({ where: { doctorId }, raw: true, transaction }) as unknown as Promise<RuleLike[]>,
+			DoctorAvailabilityOverride.findOne({ where: { doctorId, localDate: dateKey }, raw: true, transaction }) as unknown as Promise<OverrideLike | null>,
+		]);
+		const starts = daySlotStarts(rules, override, weekdayOf(day), cfg().slotMinutes);
+		const minute = local.hour * 60 + local.minute;
+		const dayName = local.toFormat("cccc d LLL");
+		if (override?.closed) return { code: "SLOT_DAY_CLOSED", reason: `The doctor is not taking appointments on ${dayName}. Please pick another day.` };
+		if (!starts.length) return { code: "SLOT_DAY_OFF", reason: `The doctor does not take appointments on ${local.toFormat("cccc")}s. Please pick another day.` };
+		if (!starts.includes(minute)) {
+			const first = formatClock(starts[0]);
+			const last = formatClock(starts[starts.length - 1] + cfg().slotMinutes);
+			if (minute > starts[0] && minute < starts[starts.length - 1]) {
+				return { code: "SLOT_OFF_GRID", reason: `Appointments start at fixed times that day: ${starts.slice(0, 8).map(formatClock).join(", ")}${starts.length > 8 ? " and later" : ""}. Please choose one of them.` };
+			}
+			return { code: "SLOT_OUTSIDE_HOURS", reason: `The doctor takes appointments from ${first} to ${last} on ${dayName}. Please choose a time in that range.` };
+		}
+		// A real slot that is not free: someone holds or has booked it
+		return { code: "SLOT_TAKEN", reason: "Someone else has just booked that time. Please choose another time." };
 	}
 
 	/** Never throws on an empty doctor: no rules means no slots. */
@@ -318,7 +362,8 @@ export class AvailabilityService {
 		const windowStart = localToInstant(firstDay, 0);
 		const windowEnd = localToInstant(lastDay.plus({ days: 1 }), 0);
 		const earliest = addMinutes(now, cfg().minLeadMinutes);
-		const latest = new Date(now.getTime() + cfg().maxAdvanceDays * 24 * 3600 * 1000);
+		// 0 means no limit; only a positive APPOINTMENT_MAX_ADVANCE_DAYS limits how far ahead a time can be booked
+		const latest = cfg().maxAdvanceDays > 0 ? new Date(now.getTime() + cfg().maxAdvanceDays * 24 * 3600 * 1000) : null;
 		const result = new Map<number, Array<{ date: string; slots: Slot[] }>>();
 		if (!doctorIds.length) return result;
 
@@ -371,7 +416,7 @@ export class AvailabilityService {
 				for (const minute of starts) {
 					const startInstant = localToInstant(day, minute);
 					const endInstant = addMinutes(startInstant, slotMinutes);
-					if (startInstant < earliest || startInstant > latest) continue;
+					if (startInstant < earliest || (latest && startInstant > latest)) continue;
 					if (doctorBooked.some((row) => row.scheduleDate < endInstant && row.endsAt > startInstant)) continue;
 					slots.push({ startsAt: startInstant.toISOString(), endsAt: endInstant.toISOString() });
 				}

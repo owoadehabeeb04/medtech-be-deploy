@@ -69,6 +69,9 @@ export async function ensureAppointmentSchema(sequelize: Sequelize): Promise<voi
 	for (const model of [DoctorAvailabilityRule, DoctorAvailabilityOverride, AppointmentEvent]) await model.sync();
 
 	const statements = [
+		// A doctor changed their fee while this booking was still unpaid: what it cost before, and when it changed
+		`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS previous_total_kobo integer`,
+		`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS price_changed_at timestamptz`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS appointments_booking_code_unique ON appointments (booking_code) WHERE booking_code IS NOT NULL`,
 		// My Appointments: a patient's list, newest/oldest first
 		`CREATE INDEX IF NOT EXISTS appointments_patient_date_idx ON appointments (appointment_booked_by, schedule_date DESC)`,

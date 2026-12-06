@@ -123,6 +123,19 @@ export const composeAppointmentEmails = (
 			}
 			break;
 		}
+		case "price_changed": {
+			if (!wantsPatient) break;
+			const before = Number(data.previousTotalKobo || 0);
+			const now = Number(data.newTotalKobo || 0);
+			const until = data.holdUntil ? `Your time is held until ${when(data.holdUntil)}.` : "";
+			const rows = [...details, { label: "Previous fee", value: naira(before) }, { label: "New fee", value: naira(now) }];
+			if (now > before) {
+				out.push({ to: "patient", subject: `The fee for your appointment changed ${code}`, title: "Your consultant updated their fee", intro: `${doctor.name} changed their consultation fee from ${naira(before)} to ${naira(now)}. Top up your wallet by the difference, or pay the new amount by card or transfer, to keep your slot. ${until}`.trim(), rows });
+			} else {
+				out.push({ to: "patient", subject: `The fee for your appointment dropped ${code}`, title: "Your consultant lowered their fee", intro: `${doctor.name} lowered their consultation fee from ${naira(before)} to ${naira(now)}. You pay the new, lower amount. ${until}`.trim(), rows });
+			}
+			break;
+		}
 		case "payment_returned_to_wallet":
 			if (wantsPatient) out.push({ to: "patient", subject: `Payment returned to your wallet`, title: "Your payment was returned", intro: `The time you paid for (booking ${code}) was no longer available, so ${naira(Number(data.amountKobo || 0))} was returned to your wallet. You can book another time.`, rows: details });
 			break;

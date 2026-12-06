@@ -80,7 +80,7 @@ const options: swaggerJsdoc.Options = {
 					type: "object",
 					description: "Returned when a controller produces no message and no data (see core/responseContext.ts) — distinct from the richer ErrorResponse shape.",
 					properties: {
-						message: { type: "string", example: "Not found." },
+						message: { type: "string", example: "That address does not exist. Check the URL and the request method." },
 					},
 				},
 

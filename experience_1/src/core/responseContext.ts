@@ -16,7 +16,7 @@ const handleApplicationResponses: Handler = (_: Request, res: Response, next: Ne
 
 	// Only 404 when data is empty and no message
 	if (isEmptyData && !message) {
-		return res.status(404).json({ message: "Not found." });
+		return res.status(404).json({ message: "That address does not exist. Check the URL and the request method." });
 	}
 
 	const payload: IResponsePayload = {};

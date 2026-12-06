@@ -23,7 +23,7 @@ export const requireDoctorOnboardingCompleted = async (req: Request, res: Respon
 
 		if (currentRole !== AUTH_ROLE.DOCTOR) {
 			res.status(FORBIDDEN_STATUS).json({
-				message: "Forbidden: You do not have access to this resource",
+				message: "Your account does not have access to this. Check that you are signed in as the right kind of user (doctor or patient).",
 				errorCode: errorCode(ERR_USER, "0RC"),
 				statusCode: FORBIDDEN_STATUS,
 				errors: {},
@@ -34,7 +34,7 @@ export const requireDoctorOnboardingCompleted = async (req: Request, res: Respon
 		const hydratedUser = await User.findById(user.id);
 		if (!hydratedUser) {
 			res.status(FORBIDDEN_STATUS).json({
-				message: "User not found",
+				message: "We could not find your account. Please sign in again, or contact support if this keeps happening.",
 				errorCode: errorCode(ERR_USER, "0DO"),
 				statusCode: FORBIDDEN_STATUS,
 				errors: {},

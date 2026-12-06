@@ -2,6 +2,7 @@ import { Sequelize } from "sequelize";
 import { ApiResponse } from "../../utils/common.dto";
 import { koboToNgn, ngnToKobo } from "../../utils/money";
 import { DoctorHealthPackage } from "../doctor_health_packages/DoctorHealthPackage.model";
+import { repriceUnpaidBookings, pushPriceChanges } from "../appointment/AppointmentRepricing.service";
 import { DoctorConsultationRate } from "./DoctorConsultationRate.model";
 import { DoctorSubscriptionPlan } from "./DoctorSubscriptionPlan.model";
 import { ReplaceDoctorSubscriptionPlansDTO, UpsertDoctorConsultationRateDTO } from "./DoctorRates.dto";
@@ -69,13 +70,19 @@ export class DoctorRatesService {
 			isActive: true,
 		};
 
-		const existing = await DoctorConsultationRate.findOne({ where: { doctorId } });
-		const consultationRate = existing
-			? await existing.update(values)
-			: await DoctorConsultationRate.create({
-					doctorId,
-					...values,
-			  });
+		const sequelize = DoctorConsultationRate.sequelize!;
+		// Saving the new fee and moving the patients who have not paid yet to it happen together or not at all
+		const { consultationRate, repriced } = await sequelize.transaction(async (t) => {
+			const existing = await DoctorConsultationRate.findOne({ where: { doctorId }, transaction: t, lock: true });
+			const beforeKobo = existing ? Number(existing.amountKobo) : null;
+			const wasActive = existing ? existing.isActive : false;
+			const saved = existing ? await existing.update(values, { transaction: t }) : await DoctorConsultationRate.create({ doctorId, ...values }, { transaction: t });
+			const feeChanged = beforeKobo === null || beforeKobo !== values.amountKobo || !wasActive;
+			const moved = feeChanged ? await repriceUnpaidBookings(doctorId, values.amountKobo, t) : [];
+			return { consultationRate: saved, repriced: moved };
+		});
+		// Tell the patients' phones once the change is safely saved
+		if (repriced.length > 0) void pushPriceChanges(repriced);
 
 		return {
 			status: true,

@@ -192,9 +192,9 @@ export class AppointmentDoctorService {
 	}
 
 	static async detail(doctorId: number, appointmentId: number): Promise<ApiResponse> {
-		if (!Number.isInteger(appointmentId) || appointmentId <= 0) return fail(404, "Appointment not found");
+		if (!Number.isInteger(appointmentId) || appointmentId <= 0) return fail(404, "We could not find that appointment. It may have been removed, or it belongs to another account.", { code: "APPOINTMENT_NOT_FOUND" });
 		const [row] = (await db().query(`${DOCTOR_SELECT} WHERE a.id = :appointmentId AND a.medic_id = :doctorId AND a.status <> 'awaiting_payment'`, { replacements: { appointmentId, doctorId }, type: QueryTypes.SELECT })) as any[];
-		if (!row) return fail(404, "Appointment not found");
+		if (!row) return fail(404, "We could not find that appointment. It may have been removed, or it belongs to another account.", { code: "APPOINTMENT_NOT_FOUND" });
 		return { status: true, code: 200, message: "Appointment retrieved successfully", data: serializeForDoctor(row, new Date()) };
 	}
 
@@ -233,7 +233,7 @@ export class AppointmentDoctorService {
 	static async accept(doctorId: number, appointmentId: number): Promise<ApiResponse> {
 		return db().transaction(async (t): Promise<ApiResponse> => {
 			const appointment = await Appointment.findOne({ where: { id: appointmentId, medicId: doctorId }, transaction: t, lock: true });
-			if (!appointment || appointment.status === "awaiting_payment") return fail(404, "Appointment not found");
+			if (!appointment || appointment.status === "awaiting_payment") return fail(404, "We could not find that appointment. It may have been removed, or it belongs to another account.", { code: "APPOINTMENT_NOT_FOUND" });
 			if (appointment.status === "confirmed") return { status: true, code: 200, message: "Appointment already accepted", data: { appointmentId, status: "confirmed" } };
 			if (appointment.status !== "pending") return fail(409, `This request is ${appointment.status.replace("_", " ")}, so it cannot be accepted.`, { code: "NOT_PENDING" });
 			if (!appointment.scheduleDate || appointment.scheduleDate <= new Date()) return fail(409, "The time of this request has already passed.", { code: "TOO_LATE" });
@@ -247,7 +247,7 @@ export class AppointmentDoctorService {
 	static async decline(doctorId: number, appointmentId: number, reason?: string): Promise<ApiResponse> {
 		return db().transaction(async (t): Promise<ApiResponse> => {
 			const appointment = await Appointment.findOne({ where: { id: appointmentId, medicId: doctorId }, transaction: t, lock: true });
-			if (!appointment || appointment.status === "awaiting_payment") return fail(404, "Appointment not found");
+			if (!appointment || appointment.status === "awaiting_payment") return fail(404, "We could not find that appointment. It may have been removed, or it belongs to another account.", { code: "APPOINTMENT_NOT_FOUND" });
 			if (appointment.status === "declined") return { status: true, code: 200, message: "Appointment already declined", data: { appointmentId, status: "declined" } };
 			if (appointment.status !== "pending") return fail(409, `This request is ${appointment.status.replace("_", " ")}, so it cannot be declined. Use cancel instead.`, { code: "NOT_PENDING" });
 
@@ -278,7 +278,7 @@ export class AppointmentDoctorService {
 	static async cancel(doctorId: number, appointmentId: number, reason: string): Promise<ApiResponse> {
 		return db().transaction(async (t): Promise<ApiResponse> => {
 			const appointment = await Appointment.findOne({ where: { id: appointmentId, medicId: doctorId }, transaction: t, lock: true });
-			if (!appointment || appointment.status === "awaiting_payment") return fail(404, "Appointment not found");
+			if (!appointment || appointment.status === "awaiting_payment") return fail(404, "We could not find that appointment. It may have been removed, or it belongs to another account.", { code: "APPOINTMENT_NOT_FOUND" });
 			if (appointment.status === "cancelled") return { status: true, code: 200, message: "Appointment already cancelled", data: { appointmentId, status: "cancelled" } };
 			if (appointment.status !== "pending" && appointment.status !== "confirmed") return fail(409, "This appointment can no longer be cancelled.", { code: "NOT_CANCELLABLE" });
 			if (!appointment.scheduleDate || appointment.scheduleDate <= new Date()) return fail(409, "This appointment has already started.", { code: "NOT_CANCELLABLE" });
@@ -299,19 +299,19 @@ export class AppointmentDoctorService {
 		const startsAt = parseInstant(startsAtText);
 		if (!startsAt) return fail(400, "startsAt must be an ISO-8601 time with a zone, for example 2026-12-07T07:00:00Z");
 		const current = await Appointment.findOne({ where: { id: appointmentId, medicId: doctorId } });
-		if (!current || current.status === "awaiting_payment") return fail(404, "Appointment not found");
+		if (!current || current.status === "awaiting_payment") return fail(404, "We could not find that appointment. It may have been removed, or it belongs to another account.", { code: "APPOINTMENT_NOT_FOUND" });
 		if (current.status !== "pending" && current.status !== "confirmed") return fail(409, "This appointment cannot be rescheduled.", { code: "NOT_RESCHEDULABLE" });
 		if (!current.scheduleDate || current.scheduleDate <= new Date()) return fail(409, "This appointment has already started.", { code: "NOT_RESCHEDULABLE" });
 		if (startsAt.getTime() === current.scheduleDate.getTime()) return fail(400, "Please choose a different time.");
 
 		const free = await AvailabilityService.isSlotFree(doctorId, startsAt, current.durationMinutes || cfg().slotMinutes, new Date(), current.id);
-		if (!free.ok) return fail(409, "That time is not in your available hours or is already booked.", { code: "SLOT_TAKEN", reason: free.reason });
+		if (!free.ok) return fail(409, free.reason || "That time is not available. Please choose another time.", { code: "SLOT_TAKEN", slotCode: free.code || "SLOT_TAKEN", reason: free.reason });
 
 		try {
 			return await db().transaction(async (t): Promise<ApiResponse> => {
 				await AvailabilityService.lockDoctor(doctorId, t);
 				const again = await AvailabilityService.isSlotFree(doctorId, startsAt, current.durationMinutes || cfg().slotMinutes, new Date(), current.id, t);
-				if (!again.ok) return fail(409, "That time is not in your available hours or is already booked.", { code: "SLOT_TAKEN", reason: again.reason });
+				if (!again.ok) return fail(409, again.reason || "That time is not available. Please choose another time.", { code: "SLOT_TAKEN", slotCode: again.code || "SLOT_TAKEN", reason: again.reason });
 				const appointment = await Appointment.findOne({ where: { id: appointmentId, medicId: doctorId }, transaction: t, lock: true });
 				if (!appointment || (appointment.status !== "pending" && appointment.status !== "confirmed")) return fail(409, "This appointment cannot be rescheduled.", { code: "NOT_RESCHEDULABLE" });
 				const previous = appointment.scheduleDate;
@@ -334,7 +334,7 @@ export class AppointmentDoctorService {
 	static async start(doctorId: number, appointmentId: number): Promise<ApiResponse> {
 		return db().transaction(async (t): Promise<ApiResponse> => {
 			const appointment = await Appointment.findOne({ where: { id: appointmentId, medicId: doctorId }, transaction: t, lock: true });
-			if (!appointment || appointment.status === "awaiting_payment") return fail(404, "Appointment not found");
+			if (!appointment || appointment.status === "awaiting_payment") return fail(404, "We could not find that appointment. It may have been removed, or it belongs to another account.", { code: "APPOINTMENT_NOT_FOUND" });
 			if (appointment.status === "in_progress") return { status: true, code: 200, message: "Consultation already started", data: { appointmentId, status: "in_progress" } };
 			if (appointment.status !== "confirmed") return fail(409, "Only an accepted appointment can be started.", { code: "NOT_CONFIRMED" });
 			const now = new Date();
@@ -350,7 +350,7 @@ export class AppointmentDoctorService {
 	static async complete(doctorId: number, appointmentId: number): Promise<ApiResponse> {
 		const result = await db().transaction(async (t): Promise<ApiResponse> => {
 			const appointment = await Appointment.findOne({ where: { id: appointmentId, medicId: doctorId }, transaction: t, lock: true });
-			if (!appointment || appointment.status === "awaiting_payment") return fail(404, "Appointment not found");
+			if (!appointment || appointment.status === "awaiting_payment") return fail(404, "We could not find that appointment. It may have been removed, or it belongs to another account.", { code: "APPOINTMENT_NOT_FOUND" });
 			if (appointment.status === "completed") return { status: true, code: 200, message: "Consultation already completed", data: { appointmentId, status: "completed" } };
 			const startedOrDue = appointment.status === "in_progress" || (appointment.status === "confirmed" && appointment.scheduleDate <= new Date());
 			if (!startedOrDue) return fail(409, "Only a consultation that has started can be completed.", { code: "NOT_STARTED" });

@@ -43,7 +43,7 @@ export class DrugstorePrescriptionService {
 	static async submit(userId: number, prescriptionId: string, payload: SubmitPrescriptionDTO): Promise<ApiResponse> {
 		const prescription = await DrugstorePrescription.findOne({ where: { id: prescriptionId, userId } });
 		if (!prescription) {
-			return { status: false, code: 404, message: "Prescription not found" };
+			return { status: false, code: 404, message: "We could not find that prescription." };
 		}
 
 		let cartId = payload.cartId || null;
@@ -84,7 +84,7 @@ export class DrugstorePrescriptionService {
 	static async getForUser(userId: number, prescriptionId: string): Promise<ApiResponse> {
 		const prescription = await DrugstorePrescription.findOne({ where: { id: prescriptionId, userId } });
 		if (!prescription) {
-			return { status: false, code: 404, message: "Prescription not found" };
+			return { status: false, code: 404, message: "We could not find that prescription." };
 		}
 
 		return response(prescription);
@@ -109,7 +109,7 @@ export class DrugstorePrescriptionService {
 	): Promise<ApiResponse> {
 		const prescription = await DrugstorePrescription.findOne({ where: { id: prescriptionId, merchantId } });
 		if (!prescription) {
-			return { status: false, code: 404, message: "Prescription not found" };
+			return { status: false, code: 404, message: "We could not find that prescription." };
 		}
 
 		await prescription.update({

@@ -4,7 +4,7 @@ import { respond } from "../availability/Availability.controller";
 import { isBookableDoctor } from "./Consultants.access";
 import { ConsultantsService } from "./Consultants.service";
 
-const notFound = { status: false, code: 404, message: "Consultant not found" };
+const notFound = { status: false, code: 404, message: "We could not find that consultant. They may no longer be taking bookings." };
 
 const withBookableDoctor = (run: (doctorId: number) => Promise<any>) => async (id: string) => {
 	const doctorId = Number(id);

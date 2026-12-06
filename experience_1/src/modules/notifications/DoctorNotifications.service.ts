@@ -196,7 +196,7 @@ export class DoctorNotificationsService {
 
 	static async markRead(doctorId: number, id: number) {
 		const [rows]: any = await db().query(`UPDATE doctor_notifications SET read_at = coalesce(read_at, now()) WHERE id = :id AND doctor_id = :doctorId RETURNING id`, { replacements: { id, doctorId } });
-		if (!rows.length) return { status: false, code: 404, message: "Notification not found" };
+		if (!rows.length) return { status: false, code: 404, message: "We could not find that notification. It may have been removed." };
 		return { status: true, code: 200, message: "Notification marked as read", data: { unreadCount: await this.unreadCount(doctorId) } };
 	}
 
