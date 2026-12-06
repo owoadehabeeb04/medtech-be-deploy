@@ -3,7 +3,11 @@ import { AUTH_ROLE, USER_TYPE } from "../../constants/constant";
 
 const roleSchema = Joi.string()
 	.valid(USER_TYPE.CUSTOMER, USER_TYPE.MEDIC, AUTH_ROLE.CONSUMER, AUTH_ROLE.DOCTOR)
-	.required();
+	.required()
+	.messages({
+		"any.required": "Please say whether this is a doctor or a patient account (role: \"doctor\" or \"consumer\").",
+		"any.only": "role must be \"doctor\" or \"consumer\".",
+	});
 
 const passwordSchema = Joi.string()
 	.min(8)

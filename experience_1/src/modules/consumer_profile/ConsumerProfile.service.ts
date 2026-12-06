@@ -19,7 +19,7 @@ export class ConsumerProfileService {
 	static async getProfile(userId: number): Promise<ApiResponse> {
 		const user = await User.findById(userId);
 		if (!user) {
-			return { status: false, code: 404, message: "User not found" };
+			return { status: false, code: 404, message: "We could not find your account. Please sign in again, or contact support if this keeps happening." };
 		}
 
 		return {
@@ -36,7 +36,7 @@ export class ConsumerProfileService {
 	static async upsertProfile(userId: number, data: ConsumerProfileDTO): Promise<ApiResponse> {
 		const user = await User.findById(userId);
 		if (!user) {
-			return { status: false, code: 404, message: "User not found" };
+			return { status: false, code: 404, message: "We could not find your account. Please sign in again, or contact support if this keeps happening." };
 		}
 
 		const current = user.userProfile;
@@ -103,7 +103,7 @@ export class ConsumerProfileService {
 	static async skipProfile(userId: number): Promise<ApiResponse> {
 		const user = await User.findById(userId);
 		if (!user) {
-			return { status: false, code: 404, message: "User not found" };
+			return { status: false, code: 404, message: "We could not find your account. Please sign in again, or contact support if this keeps happening." };
 		}
 
 		const currentStep = getCurrentConsumerOnboardingStep(user.userProfile);

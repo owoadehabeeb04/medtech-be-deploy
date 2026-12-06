@@ -214,7 +214,7 @@ export class ConsultantsService {
 	}
 
 	static async detail(userId: number, doctorId: number): Promise<ApiResponse> {
-		if (!Number.isInteger(doctorId) || doctorId <= 0) return fail(404, "Consultant not found");
+		if (!Number.isInteger(doctorId) || doctorId <= 0) return fail(404, "We could not find that consultant. They may no longer be taking bookings.", { code: "CONSULTANT_NOT_FOUND" });
 		const [row] = (await db().query(
 			`SELECT d.*, p.bio, p.city, p.state, p.address_line1, p.address_line2,
 			        EXISTS (SELECT 1 FROM consumer_favorite_doctors f WHERE f.user_id = :userId AND f.doctor_id = d.doctor_id) AS is_favorite
@@ -223,7 +223,7 @@ export class ConsultantsService {
 			  WHERE d.doctor_id = :doctorId AND d.is_listed`,
 			{ replacements: { userId, doctorId }, type: QueryTypes.SELECT }
 		)) as any[];
-		if (!row) return fail(404, "Consultant not found");
+		if (!row) return fail(404, "We could not find that consultant. They may no longer be taking bookings.", { code: "CONSULTANT_NOT_FOUND" });
 
 		const packages = (await db().query(
 			`SELECT id, title, price_kobo, cover_image_url FROM doctor_health_packages
@@ -251,7 +251,7 @@ export class ConsultantsService {
 	// ------------------------------------------------------------------------------------------------------------ reviews
 
 	static async reviews(userId: number, doctorId: number, query: Record<string, any>): Promise<ApiResponse> {
-		if (!Number.isInteger(doctorId) || doctorId <= 0) return fail(404, "Consultant not found");
+		if (!Number.isInteger(doctorId) || doctorId <= 0) return fail(404, "We could not find that consultant. They may no longer be taking bookings.", { code: "CONSULTANT_NOT_FOUND" });
 		const sortName = typeof query.sort === "string" && query.sort ? query.sort : "newest";
 		const sort = REVIEW_SORTS[sortName];
 		if (!sort) return fail(400, `sort must be one of: ${Object.keys(REVIEW_SORTS).join(", ")}`);
@@ -306,14 +306,14 @@ export class ConsultantsService {
 
 	/** Mark helpful / remove the mark. Both are safe to repeat: the unique index decides, and the counter only moves when a row really changed. */
 	static async setHelpful(userId: number, reviewId: number, helpful: boolean): Promise<ApiResponse> {
-		if (!Number.isInteger(reviewId) || reviewId <= 0) return fail(404, "Review not found");
+		if (!Number.isInteger(reviewId) || reviewId <= 0) return fail(404, "We could not find that review.");
 		return db().transaction(async (transaction) => {
 			const [review] = (await db().query(`SELECT id, patient_id FROM doctor_reviews WHERE id = :reviewId FOR UPDATE`, {
 				replacements: { reviewId },
 				type: QueryTypes.SELECT,
 				transaction,
 			})) as any[];
-			if (!review) return fail(404, "Review not found");
+			if (!review) return fail(404, "We could not find that review.");
 			if (Number(review.patient_id) === userId) return fail(400, "You cannot mark your own review as helpful");
 
 			// RETURNING tells us whether a row really changed, so a repeat or a race never moves the counter twice
@@ -346,10 +346,10 @@ export class ConsultantsService {
 	// ------------------------------------------------------------------------------------------------------------ favourites
 
 	static async setFavorite(userId: number, doctorId: number, favorite: boolean): Promise<ApiResponse> {
-		if (!Number.isInteger(doctorId) || doctorId <= 0) return fail(404, "Consultant not found");
+		if (!Number.isInteger(doctorId) || doctorId <= 0) return fail(404, "We could not find that consultant. They may no longer be taking bookings.", { code: "CONSULTANT_NOT_FOUND" });
 		if (favorite) {
 			const [exists] = (await db().query(`SELECT 1 AS ok FROM doctor_directory WHERE doctor_id = :doctorId AND is_listed`, { replacements: { doctorId }, type: QueryTypes.SELECT })) as any[];
-			if (!exists) return fail(404, "Consultant not found");
+			if (!exists) return fail(404, "We could not find that consultant. They may no longer be taking bookings.", { code: "CONSULTANT_NOT_FOUND" });
 			await db().query(`INSERT INTO consumer_favorite_doctors (user_id, doctor_id, created_at) VALUES (:userId, :doctorId, now()) ON CONFLICT (user_id, doctor_id) DO NOTHING`, {
 				replacements: { userId, doctorId },
 			});

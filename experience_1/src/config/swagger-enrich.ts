@@ -5,8 +5,8 @@ const JSON_TYPE = "application/json";
 
 const STANDARD_ERRORS: Record<string, { description: string; example: Record<string, unknown> }> = {
 	"400": { description: "Validation failed or the request breaks a rule. `errors` lists each bad field when validation failed.", example: { message: "Validation failed: \"field\" is required", errorCode: "USR_301A", statusCode: 400, errors: { field: "\"field\" is required" } } },
-	"401": { description: "Missing, invalid or expired access token. Refresh the token with POST /auth/refresh-token, or sign in again.", example: { message: "Authentication failed", errorCode: "USR_04A", statusCode: 401 } },
-	"403": { description: "Signed in, but this account type or permission cannot use this endpoint.", example: { message: "Forbidden: You do not have access to this resource", errorCode: "USR_0RC", statusCode: 403, errors: {} } },
+	"401": { description: "Missing, invalid or expired access token. Refresh the token with POST /auth/refresh-token, or sign in again.", example: { message: "Your session is not valid. Please sign in again.", errorCode: "USR_04A", statusCode: 401 } },
+	"403": { description: "Signed in, but this account type or permission cannot use this endpoint.", example: { message: "Your account does not have access to this. Check that you are signed in as the right kind of user (doctor or patient).", errorCode: "USR_0RC", statusCode: 403, errors: {} } },
 	"500": { description: "Unexpected server error. Safe to retry reads; for writes use the same Idempotency-Key or clientId where the endpoint supports one.", example: { message: "Something went wrong", errorCode: "SYS_500", statusCode: 500 } },
 };
 const SUCCESS_TEXT: Record<string, string> = { "200": "Success", "201": "Created" };

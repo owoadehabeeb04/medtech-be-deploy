@@ -14,7 +14,7 @@ export const requireRole = (...roles: string[]) => {
 
 		if (!currentRole || !normalizedRoles.includes(currentRole)) {
 			return res.status(FORBIDDEN_STATUS).json({
-				message: "Forbidden: You do not have access to this resource",
+				message: "Your account does not have access to this. Check that you are signed in as the right kind of user (doctor or patient).",
 				errorCode: errorCode(ERR_USER, "0RC"),
 				statusCode: FORBIDDEN_STATUS,
 				errors: {},

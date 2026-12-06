@@ -126,9 +126,9 @@ export class FinancesService {
 	}
 
 	static async withdrawal(doctorId: number, id: string): Promise<ApiResponse> {
-		if (!UUID.test(id)) return { status: false, code: 404, message: "Withdrawal not found" };
+		if (!UUID.test(id)) return { status: false, code: 404, message: "We could not find that withdrawal." };
 		const row = await DoctorWithdrawal.findOne({ where: { id, doctorId } });
-		if (!row) return { status: false, code: 404, message: "Withdrawal not found" };
+		if (!row) return { status: false, code: 404, message: "We could not find that withdrawal." };
 		return { status: true, code: 200, message: "Withdrawal retrieved successfully", data: serializeWithdrawal(row) };
 	}
 

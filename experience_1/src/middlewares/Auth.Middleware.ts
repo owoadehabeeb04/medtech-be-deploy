@@ -44,7 +44,7 @@ class Authentication {
 				if (!activeSession || activeSession.userId !== tokenData.id) {
 					return next(
 						manageApplicationErrors({
-							message: "Authentication failed",
+							message: "Your session is not valid. Please sign in again.",
 							statusCode: UNAUTHORIZED_STATUS,
 							errorCode: errorCode(ERR_USER, "04A"),
 						})
@@ -60,7 +60,7 @@ class Authentication {
 				if (!user) {
 					return next(
 						manageApplicationErrors({
-							message: "User not found",
+							message: "We could not find your account. Please sign in again, or contact support if this keeps happening.",
 							statusCode: UNAUTHORIZED_STATUS,
 							errorCode: errorCode(ERR_USER, "02A"),
 						})
@@ -102,7 +102,7 @@ class Authentication {
 
 				return next(
 					manageApplicationErrors({
-						message: "Authentication failed",
+						message: "Your session is not valid. Please sign in again.",
 						statusCode: UNAUTHORIZED_STATUS,
 						errorCode: errorCode(ERR_USER, "04A"),
 					})

@@ -273,9 +273,9 @@ export const applicationConfig: Configuration = {
 		// Wall-clock availability is read in this zone unless a doctor has their own
 		timezone: process.env.APPOINTMENT_TIMEZONE || "Africa/Lagos",
 		slotMinutes: Number(process.env.APPOINTMENT_SLOT_MINUTES) || 60,
-		// Nobody can book a time that is closer than this, or further away than maxAdvanceDays
+		// Nobody can book a time that is closer than this. maxAdvanceDays 0 = no limit on how far ahead (set APPOINTMENT_MAX_ADVANCE_DAYS to add one)
 		minLeadMinutes: Number(process.env.APPOINTMENT_MIN_LEAD_MINUTES) || 120,
-		maxAdvanceDays: Number(process.env.APPOINTMENT_MAX_ADVANCE_DAYS) || 60,
+		maxAdvanceDays: Number(process.env.APPOINTMENT_MAX_ADVANCE_DAYS) || 0,
 		// How long a slot is held for a patient who is paying
 		holdMinutes: Number(process.env.APPOINTMENT_HOLD_MINUTES) || 15,
 		// Service charge on top of the doctor's rate, in basis points (750 = 7.5%). The doctor earns the full rate.

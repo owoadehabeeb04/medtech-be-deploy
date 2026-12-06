@@ -14,7 +14,7 @@ export default class PermissionMiddleware {
 			if (!user || !user.permissions) {
 				return next(
 					manageApplicationErrors({
-						message: "Unauthorized: No permissions found",
+						message: "Your account has no permissions set up yet. Please contact support.",
 						statusCode: FORBIDDEN_STATUS,
 						errorCode: errorCode(ERR_USER, "0PA"),
 					})
@@ -24,7 +24,7 @@ export default class PermissionMiddleware {
 			if (!user.permissions.includes(requiredPermission)) {
 				return next(
 					manageApplicationErrors({
-						message: "Forbidden: You lack required permission",
+						message: "You do not have permission to do this.",
 						statusCode: FORBIDDEN_STATUS,
 						errorCode: errorCode(ERR_USER, "0PB"),
 					})
@@ -45,7 +45,7 @@ export default class PermissionMiddleware {
 			if (!user || !user.permissions) {
 				return next(
 					manageApplicationErrors({
-						message: "Unauthorized: No permissions found",
+						message: "Your account has no permissions set up yet. Please contact support.",
 						statusCode: FORBIDDEN_STATUS,
 						errorCode: errorCode(ERR_USER, "0PA"),
 					})
@@ -57,7 +57,7 @@ export default class PermissionMiddleware {
 			if (!hasAtLeastOne) {
 				return next(
 					manageApplicationErrors({
-						message: "Forbidden: You lack required permission",
+						message: "You do not have permission to do this.",
 						statusCode: FORBIDDEN_STATUS,
 						errorCode: errorCode(ERR_USER, "0PB"),
 					})

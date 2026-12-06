@@ -48,7 +48,7 @@ export class DrugstoreAddressService {
 	static async update(userId: number, addressId: string, payload: UpsertDrugstoreAddressDTO): Promise<ApiResponse> {
 		const address = await DrugstoreAddress.findOne({ where: { id: addressId, userId } });
 		if (!address) {
-			return { status: false, code: 404, message: "Address not found" };
+			return { status: false, code: 404, message: "We could not find that saved address. It may have been deleted." };
 		}
 
 		if (payload.isDefault) {
@@ -74,7 +74,7 @@ export class DrugstoreAddressService {
 	static async remove(userId: number, addressId: string): Promise<ApiResponse> {
 		const address = await DrugstoreAddress.findOne({ where: { id: addressId, userId } });
 		if (!address) {
-			return { status: false, code: 404, message: "Address not found" };
+			return { status: false, code: 404, message: "We could not find that saved address. It may have been deleted." };
 		}
 
 		const wasDefault = address.isDefault;
@@ -96,7 +96,7 @@ export class DrugstoreAddressService {
 	static async setDefault(userId: number, addressId: string): Promise<ApiResponse> {
 		const address = await DrugstoreAddress.findOne({ where: { id: addressId, userId } });
 		if (!address) {
-			return { status: false, code: 404, message: "Address not found" };
+			return { status: false, code: 404, message: "We could not find that saved address. It may have been deleted." };
 		}
 
 		if (!address.isDefault) {

@@ -73,6 +73,15 @@ export class Appointment extends Model<Appointment> {
 	@Column(DataType.INTEGER)
 	declare serviceChargeKobo: number | null;
 
+	// Set when the doctor changed their fee while this booking was still waiting for payment (the total before, and when)
+	@AllowNull(true)
+	@Column(DataType.INTEGER)
+	declare previousTotalKobo: number | null;
+
+	@AllowNull(true)
+	@Column(DataType.DATE)
+	declare priceChangedAt: Date | null;
+
 	@AllowNull(true)
 	@Column(DataType.INTEGER)
 	declare totalKobo: number | null;

@@ -277,7 +277,7 @@ export const listNearbyPharmacies: RequestHandler = async (req, res, next) => {
 	if (!userId) {
 		return next(
 			req.context.manageApplicationErrors({
-				message: "Authentication required",
+				message: "Please sign in to continue.",
 				statusCode: UNAUTHORIZED,
 				errorCode: req.context.errorCode(ERR_USER, "D100"),
 			})
@@ -409,7 +409,7 @@ export const createPharmacyReview: RequestHandler = async (req, res, next) => {
 	if (!userId) {
 		return next(
 			req.context.manageApplicationErrors({
-				message: "Authentication required",
+				message: "Please sign in to continue.",
 				statusCode: UNAUTHORIZED,
 				errorCode: req.context.errorCode(ERR_USER, "D100"),
 			})
@@ -726,7 +726,7 @@ export const getActiveCart: RequestHandler = async (req, res, next) => {
 	if (!userId) {
 		return next(
 			req.context.manageApplicationErrors({
-				message: "Authentication required",
+				message: "Please sign in to continue.",
 				statusCode: UNAUTHORIZED,
 				errorCode: req.context.errorCode(ERR_USER, "D107"),
 			})
@@ -771,7 +771,7 @@ export const addCartItem: RequestHandler = async (req, res, next) => {
 	if (!userId) {
 		return next(
 			req.context.manageApplicationErrors({
-				message: "Authentication required",
+				message: "Please sign in to continue.",
 				statusCode: UNAUTHORIZED,
 				errorCode: req.context.errorCode(ERR_USER, "D109"),
 			})
@@ -823,7 +823,7 @@ export const updateCartItem: RequestHandler = async (req, res, next) => {
 	if (!userId) {
 		return next(
 			req.context.manageApplicationErrors({
-				message: "Authentication required",
+				message: "Please sign in to continue.",
 				statusCode: UNAUTHORIZED,
 				errorCode: req.context.errorCode(ERR_USER, "D111"),
 			})
@@ -871,7 +871,7 @@ export const removeCartItem: RequestHandler = async (req, res, next) => {
 	if (!userId) {
 		return next(
 			req.context.manageApplicationErrors({
-				message: "Authentication required",
+				message: "Please sign in to continue.",
 				statusCode: UNAUTHORIZED,
 				errorCode: req.context.errorCode(ERR_USER, "D113"),
 			})
@@ -912,7 +912,7 @@ export const listAddresses: RequestHandler = async (req, res, next) => {
 	if (!userId) {
 		return next(
 			req.context.manageApplicationErrors({
-				message: "Authentication required",
+				message: "Please sign in to continue.",
 				statusCode: UNAUTHORIZED,
 				errorCode: req.context.errorCode(ERR_USER, "D129"),
 			})
@@ -955,7 +955,7 @@ export const createAddress: RequestHandler = async (req, res, next) => {
 	if (!userId) {
 		return next(
 			req.context.manageApplicationErrors({
-				message: "Authentication required",
+				message: "Please sign in to continue.",
 				statusCode: UNAUTHORIZED,
 				errorCode: req.context.errorCode(ERR_USER, "D131"),
 			})
@@ -1007,7 +1007,7 @@ export const updateAddress: RequestHandler = async (req, res, next) => {
 	if (!userId) {
 		return next(
 			req.context.manageApplicationErrors({
-				message: "Authentication required",
+				message: "Please sign in to continue.",
 				statusCode: UNAUTHORIZED,
 				errorCode: req.context.errorCode(ERR_USER, "D133"),
 			})
@@ -1055,7 +1055,7 @@ export const deleteAddress: RequestHandler = async (req, res, next) => {
 	if (!userId) {
 		return next(
 			req.context.manageApplicationErrors({
-				message: "Authentication required",
+				message: "Please sign in to continue.",
 				statusCode: UNAUTHORIZED,
 				errorCode: req.context.errorCode(ERR_USER, "D135"),
 			})
@@ -1106,7 +1106,7 @@ export const uploadPrescription: RequestHandler = async (req, res, next) => {
 	if (!userId) {
 		return next(
 			req.context.manageApplicationErrors({
-				message: "Authentication required",
+				message: "Please sign in to continue.",
 				statusCode: UNAUTHORIZED,
 				errorCode: req.context.errorCode(ERR_USER, "D137"),
 			})
@@ -1155,7 +1155,7 @@ export const submitPrescription: RequestHandler = async (req, res, next) => {
 	if (!userId) {
 		return next(
 			req.context.manageApplicationErrors({
-				message: "Authentication required",
+				message: "Please sign in to continue.",
 				statusCode: UNAUTHORIZED,
 				errorCode: req.context.errorCode(ERR_USER, "D139"),
 			})
@@ -1204,7 +1204,7 @@ export const listPrescriptions: RequestHandler = async (req, res, next) => {
 	if (!userId) {
 		return next(
 			req.context.manageApplicationErrors({
-				message: "Authentication required",
+				message: "Please sign in to continue.",
 				statusCode: UNAUTHORIZED,
 				errorCode: req.context.errorCode(ERR_USER, "D141"),
 			})
@@ -1249,7 +1249,7 @@ export const getPrescriptionById: RequestHandler = async (req, res, next) => {
 	if (!userId) {
 		return next(
 			req.context.manageApplicationErrors({
-				message: "Authentication required",
+				message: "Please sign in to continue.",
 				statusCode: UNAUTHORIZED,
 				errorCode: req.context.errorCode(ERR_USER, "D143"),
 			})
@@ -1310,7 +1310,7 @@ export const createOrder: RequestHandler = async (req, res, next) => {
 	if (!userId) {
 		return next(
 			req.context.manageApplicationErrors({
-				message: "Authentication required",
+				message: "Please sign in to continue.",
 				statusCode: UNAUTHORIZED,
 				errorCode: req.context.errorCode(ERR_USER, "D115"),
 			})
@@ -1367,7 +1367,7 @@ export const confirmOrderPayment: RequestHandler = async (req, res, next) => {
 	if (!userId) {
 		return next(
 			req.context.manageApplicationErrors({
-				message: "Authentication required",
+				message: "Please sign in to continue.",
 				statusCode: UNAUTHORIZED,
 				errorCode: req.context.errorCode(ERR_USER, "D117"),
 			})
@@ -1430,7 +1430,7 @@ export const listOrders: RequestHandler = async (req, res, next) => {
 	if (!userId) {
 		return next(
 			req.context.manageApplicationErrors({
-				message: "Authentication required",
+				message: "Please sign in to continue.",
 				statusCode: UNAUTHORIZED,
 				errorCode: req.context.errorCode(ERR_USER, "D119"),
 			})
@@ -1477,7 +1477,7 @@ export const getOrderById: RequestHandler = async (req, res, next) => {
 	if (!userId) {
 		return next(
 			req.context.manageApplicationErrors({
-				message: "Authentication required",
+				message: "Please sign in to continue.",
 				statusCode: UNAUTHORIZED,
 				errorCode: req.context.errorCode(ERR_USER, "D121"),
 			})
@@ -1536,7 +1536,7 @@ export const cancelOrder: RequestHandler = async (req, res, next) => {
 	if (!userId) {
 		return next(
 			req.context.manageApplicationErrors({
-				message: "Authentication required",
+				message: "Please sign in to continue.",
 				statusCode: UNAUTHORIZED,
 				errorCode: req.context.errorCode(ERR_USER, "D123"),
 			})

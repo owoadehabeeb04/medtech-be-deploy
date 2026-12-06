@@ -65,7 +65,7 @@ export class AppointmentPaymentService {
 	static async payWithWallet(userId: number, appointmentId: number): Promise<ApiResponse> {
 		return db().transaction(async (t): Promise<ApiResponse> => {
 			const appointment = await Appointment.findOne({ where: { id: appointmentId, appointmentBookedBy: userId }, transaction: t, lock: true });
-			if (!appointment) return fail(404, "Appointment not found");
+			if (!appointment) return fail(404, "We could not find that appointment. It may have been removed, or it belongs to another account.", { code: "APPOINTMENT_NOT_FOUND" });
 			const blocked = this.unpayable(appointment);
 			if (blocked) return blocked;
 			if (!appointment.totalKobo || appointment.totalKobo <= 0) return fail(409, "This appointment has no price to pay.", { code: "NOT_PAYABLE" });
@@ -76,7 +76,13 @@ export class AppointmentPaymentService {
 			// Lock order: payment (none yet) -> appointment (held) -> wallet
 			const wallet = await DrugstorePaymentService.lockWallet(userId, t);
 			if (wallet.balance < appointment.totalKobo) {
-				return fail(402, "Your wallet balance is not enough for this appointment.", { code: "INSUFFICIENT_BALANCE", balanceKobo: wallet.balance, requiredKobo: appointment.totalKobo });
+				const shortfallKobo = appointment.totalKobo - wallet.balance;
+				const money = (kobo: number) => `₦${(kobo / 100).toLocaleString("en-NG", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+				const raised = appointment.priceChangedAt && appointment.previousTotalKobo !== null && appointment.totalKobo > appointment.previousTotalKobo;
+				const message = raised
+					? `The consultation fee went up from ${money(appointment.previousTotalKobo!)} to ${money(appointment.totalKobo)}. Your wallet has ${money(wallet.balance)}, so please top up at least ${money(shortfallKobo)} to pay.`
+					: `Your wallet has ${money(wallet.balance)} but this appointment costs ${money(appointment.totalKobo)}. Please top up at least ${money(shortfallKobo)}, or pay by card or transfer.`;
+				return fail(402, message, { code: "INSUFFICIENT_BALANCE", balanceKobo: wallet.balance, requiredKobo: appointment.totalKobo, shortfallKobo, priceChanged: Boolean(raised), previousTotalKobo: appointment.previousTotalKobo });
 			}
 
 			const reference = referenceFor("appointment");
@@ -148,7 +154,7 @@ export class AppointmentPaymentService {
 		const outcome = await db().transaction(async (t): Promise<ApiResponse | DrugstorePayment> => {
 			await this.lockOpenPayments(appointmentId, t);
 			const appointment = await Appointment.findOne({ where: { id: appointmentId, appointmentBookedBy: userId }, transaction: t, lock: true });
-			if (!appointment) return fail(404, "Appointment not found");
+			if (!appointment) return fail(404, "We could not find that appointment. It may have been removed, or it belongs to another account.", { code: "APPOINTMENT_NOT_FOUND" });
 			const blocked = this.unpayable(appointment);
 			if (blocked) return blocked;
 			if (!appointment.totalKobo || appointment.totalKobo <= 0) return fail(409, "This appointment has no price to pay.", { code: "NOT_PAYABLE" });
@@ -203,7 +209,7 @@ export class AppointmentPaymentService {
 	/** The app calls this when the patient comes back from the payment page. Paga is asked; nothing is trusted from the app. */
 	static async confirm(userId: number, appointmentId: number): Promise<ApiResponse> {
 		const appointment = await Appointment.findOne({ where: { id: appointmentId, appointmentBookedBy: userId } });
-		if (!appointment) return fail(404, "Appointment not found");
+		if (!appointment) return fail(404, "We could not find that appointment. It may have been removed, or it belongs to another account.", { code: "APPOINTMENT_NOT_FOUND" });
 		if (appointment.paymentId) return { status: true, code: 200, message: "Payment confirmed", data: { paid: true, status: appointment.status } };
 
 		// A patient who switched from card to transfer may have paid the FIRST one: look at every recent open or closed attempt, newest first

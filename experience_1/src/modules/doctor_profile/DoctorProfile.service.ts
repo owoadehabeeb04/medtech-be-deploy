@@ -221,8 +221,8 @@ export class DoctorProfileService {
 			}),
 		]);
 
-		if (!user) return { status: false, code: 404, message: "User not found" };
-		if (!profile) return { status: false, code: 404, message: "Doctor profile not found" };
+		if (!user) return { status: false, code: 404, message: "We could not find your account. Please sign in again, or contact support if this keeps happening." };
+		if (!profile) return { status: false, code: 404, message: "Your doctor profile has not been set up yet. Please complete your profile first." };
 
 		const profileStatus = this.buildProfileStatus(profile, educationHistory.length, workHistory.length, specialtySelections.length);
 
@@ -256,7 +256,7 @@ export class DoctorProfileService {
 
 	static async getProfile(userId: number): Promise<ApiResponse> {
 		const user = await this.getHydratedUser(userId);
-		if (!user) return { status: false, code: 404, message: "User not found" };
+		if (!user) return { status: false, code: 404, message: "We could not find your account. Please sign in again, or contact support if this keeps happening." };
 		return this.response(user, "Doctor profile retrieved successfully");
 	}
 
@@ -268,10 +268,10 @@ export class DoctorProfileService {
 		const user = await User.findByPk(userId, {
 			attributes: ["id", "firstName", "lastName", "phoneNumber", "email"],
 		});
-		if (!user) return { status: false, code: 404, message: "User not found" };
+		if (!user) return { status: false, code: 404, message: "We could not find your account. Please sign in again, or contact support if this keeps happening." };
 
 		const doctorProfile = await this.ensureDoctorProfile(userId);
-		if (!doctorProfile) return { status: false, code: 404, message: "Doctor profile not found" };
+		if (!doctorProfile) return { status: false, code: 404, message: "Your doctor profile has not been set up yet. Please complete your profile first." };
 
 		const phoneNumber = this.normalizePhoneNumber(data.phoneNumber);
 		const phoneConflict = await this.ensurePhoneNumberAvailable(userId, phoneNumber);
@@ -304,7 +304,7 @@ export class DoctorProfileService {
 
 	static async upsertBasic(userId: number, data: DoctorBasicProfileDTO): Promise<ApiResponse> {
 		const user = await this.getHydratedUser(userId);
-		if (!user) return { status: false, code: 404, message: "User not found" };
+		if (!user) return { status: false, code: 404, message: "We could not find your account. Please sign in again, or contact support if this keeps happening." };
 
 		const phoneNumber = this.normalizePhoneNumber(data.phoneNumber);
 		const phoneConflict = await this.ensurePhoneNumberAvailable(userId, phoneNumber);
@@ -318,7 +318,7 @@ export class DoctorProfileService {
 		await user.save();
 
 		const doctorProfile = await this.ensureDoctorProfile(userId);
-		if (!doctorProfile) return { status: false, code: 404, message: "Doctor profile not found" };
+		if (!doctorProfile) return { status: false, code: 404, message: "Your doctor profile has not been set up yet. Please complete your profile first." };
 
 		const medicalLicenseNumber = this.normalizeString(data.medicalLicenseNumber);
 		const bio = data.bio !== undefined ? this.normalizeString(data.bio) ?? "" : doctorProfile.bio;
@@ -335,7 +335,7 @@ export class DoctorProfileService {
 
 	static async updateImage(userId: number, file: Express.Multer.File): Promise<ApiResponse> {
 		const doctorProfile = await this.ensureDoctorProfile(userId);
-		if (!doctorProfile) return { status: false, code: 404, message: "Doctor profile not found" };
+		if (!doctorProfile) return { status: false, code: 404, message: "Your doctor profile has not been set up yet. Please complete your profile first." };
 
 		const ext = file.originalname.includes(".") ? file.originalname.split(".").pop() : "jpg";
 		const key = `doctor-profile/${userId}/${Date.now()}-${genAlphaNum(8)}.${ext}`;
@@ -360,7 +360,7 @@ export class DoctorProfileService {
 
 	static async updateAddress(userId: number, data: DoctorAddressDTO): Promise<ApiResponse> {
 		const doctorProfile = await this.ensureDoctorProfile(userId);
-		if (!doctorProfile) return { status: false, code: 404, message: "Doctor profile not found" };
+		if (!doctorProfile) return { status: false, code: 404, message: "Your doctor profile has not been set up yet. Please complete your profile first." };
 
 		await doctorProfile.update({
 			addressLine1: this.normalizeString(data.addressLine1) ?? doctorProfile.addressLine1,
@@ -465,7 +465,7 @@ export class DoctorProfileService {
 		}
 
 		const doctorProfile = await this.ensureDoctorProfile(userId);
-		if (!doctorProfile) return { status: false, code: 404, message: "Doctor profile not found" };
+		if (!doctorProfile) return { status: false, code: 404, message: "Your doctor profile has not been set up yet. Please complete your profile first." };
 
 		const yearsOfExperience = data.yearsOfExperience ?? doctorProfile.yearsOfExperience ?? 0;
 		const bio = data.bio !== undefined ? this.normalizeString(data.bio) ?? "" : doctorProfile.bio ?? "";
@@ -503,7 +503,7 @@ export class DoctorProfileService {
 
 	static async completeOnboarding(userId: number): Promise<ApiResponse> {
 		const updatedUser = await this.syncProfileCompletion(userId);
-		if (!updatedUser) return { status: false, code: 404, message: "User not found" };
+		if (!updatedUser) return { status: false, code: 404, message: "We could not find your account. Please sign in again, or contact support if this keeps happening." };
 		const profileStatus = this.buildProfileStatus(
 			updatedUser.doctorProfile,
 			updatedUser.educationalHistories?.length || 0,

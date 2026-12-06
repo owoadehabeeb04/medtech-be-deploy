@@ -102,7 +102,7 @@ export class DoctorReviewService {
 				return {
 					status: false,
 					code: 404,
-					message: "Appointment not found",
+					message: "We could not find that appointment. It may have been removed, or it belongs to another account.",
 				};
 			}
 
@@ -270,7 +270,7 @@ export class DoctorReviewService {
 			return {
 				status: false,
 				code: 404,
-				message: "Review not found",
+				message: "We could not find that review.",
 			};
 		}
 

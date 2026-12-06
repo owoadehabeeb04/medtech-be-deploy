@@ -75,6 +75,11 @@ const serializePatient = (row: any, now: Date) => {
 		},
 		symptoms: row.symptoms || [],
 		additionalInfo: row.additional_info,
+		// Set while the booking is unpaid and the doctor changed their fee: show what it was, what it is now, and whether more is needed
+		priceChange:
+			status === "awaiting_payment" && row.price_changed_at && row.previous_total_kobo !== null
+				? { previousTotalKobo: Number(row.previous_total_kobo), newTotalKobo: Number(row.total_kobo), increased: Number(row.total_kobo) > Number(row.previous_total_kobo), changedAt: new Date(row.price_changed_at).toISOString() }
+				: null,
 		holdExpiresAt: status === "awaiting_payment" && row.hold_expires_at ? new Date(row.hold_expires_at).toISOString() : null,
 		cancelledBy: row.cancelled_by,
 		cancelReason: row.cancel_reason_code,
@@ -85,7 +90,7 @@ const serializePatient = (row: any, now: Date) => {
 const APPOINTMENT_SELECT = `
 	SELECT a.id, a.booking_code, a.status, a.medic_id, a.schedule_date, a.schedule_date::text AS schedule_date_raw, a.ends_at, a.duration_minutes, a.consultation_type,
 	       a.patient_kind, a.patient_name, a.gender, a.age, a.symptoms, a.additional_info, a.rate_kobo, a.service_charge_kobo, a.total_kobo, a.paid_kobo, a.refunded_kobo,
-	       a.hold_expires_at, a.cancelled_by, a.cancel_reason_code, a.reschedule_count,
+	       a.hold_expires_at, a.cancelled_by, a.cancel_reason_code, a.reschedule_count, a.previous_total_kobo, a.price_changed_at,
 	       coalesce(d.display_name, nullif(trim(coalesce(u.first_name, '') || ' ' || coalesce(u.last_name, '')), '')) AS doctor_name,
 	       d.profile_image, d.speciality_label, ct.name AS type_name, (r.id IS NOT NULL) AS reviewed
 	  FROM appointments a
@@ -124,9 +129,9 @@ export class AppointmentBookingService {
 			replacements: { doctorId: input.doctorId },
 			type: QueryTypes.SELECT,
 		})) as any[];
-		if (!doctor) return fail(404, "Consultant not found");
+		if (!doctor) return fail(404, "We could not find that consultant. They may no longer be taking bookings.", { code: "CONSULTANT_NOT_FOUND" });
 		const rate = await DoctorConsultationRate.findOne({ where: { doctorId: input.doctorId, isActive: true } });
-		if (!rate) return fail(404, "Consultant not found");
+		if (!rate) return fail(404, "We could not find that consultant. They may no longer be taking bookings.", { code: "CONSULTANT_NOT_FOUND" });
 
 		const free = await AvailabilityService.isSlotFree(input.doctorId, startsAt, cfg().slotMinutes);
 		const pricing = priceFor(rate.amountKobo);
@@ -194,16 +199,16 @@ export class AppointmentBookingService {
 
 	private static async tryBook(userId: number, doctorId: number, startsAt: Date, input: BookInput): Promise<ApiResponse> {
 		const [doctor] = (await db().query(`SELECT doctor_id, consultation_type_keys FROM doctor_directory WHERE doctor_id = :doctorId AND is_listed`, { replacements: { doctorId }, type: QueryTypes.SELECT })) as any[];
-		if (!doctor) return fail(404, "Consultant not found");
+		if (!doctor) return fail(404, "We could not find that consultant. They may no longer be taking bookings.", { code: "CONSULTANT_NOT_FOUND" });
 		if (!doctor.consultation_type_keys.includes(input.consultationType)) return fail(400, "This consultant does not offer that consultation type.", { code: "TYPE_NOT_OFFERED" });
 		if (doctorId === userId) return fail(400, "You cannot book yourself.");
 
 		const rate = await DoctorConsultationRate.findOne({ where: { doctorId, isActive: true } });
-		if (!rate) return fail(404, "Consultant not found");
+		if (!rate) return fail(404, "We could not find that consultant. They may no longer be taking bookings.", { code: "CONSULTANT_NOT_FOUND" });
 
 		const now = new Date();
 		const free = await AvailabilityService.isSlotFree(doctorId, startsAt, cfg().slotMinutes, now);
-		if (!free.ok) return fail(409, "Sorry, that time is not available. Please choose another time.", { code: "SLOT_TAKEN", reason: free.reason });
+		if (!free.ok) return fail(409, free.reason || "That time is not available. Please choose another time.", { code: "SLOT_TAKEN", slotCode: free.code || "SLOT_TAKEN", reason: free.reason });
 
 		const pricing = priceFor(rate.amountKobo);
 		const endsAt = addMinutes(startsAt, cfg().slotMinutes);
@@ -222,7 +227,7 @@ export class AppointmentBookingService {
 					if (holds.n >= MAX_OPEN_HOLDS) return fail(429, `You already have ${MAX_OPEN_HOLDS} bookings waiting for payment. Pay for or cancel one first.`, { code: "TOO_MANY_HOLDS" });
 					await AvailabilityService.lockDoctor(doctorId, t);
 					const stillFree = await AvailabilityService.isSlotFree(doctorId, startsAt, cfg().slotMinutes, new Date(), undefined, t);
-					if (!stillFree.ok) return fail(409, "Sorry, that time is not available. Please choose another time.", { code: "SLOT_TAKEN", reason: stillFree.reason });
+					if (!stillFree.ok) return fail(409, stillFree.reason || "That time is not available. Please choose another time.", { code: "SLOT_TAKEN", slotCode: stillFree.code || "SLOT_TAKEN", reason: stillFree.reason });
 
 					// Holds that ran out on this time are released first, so a patient who walked away never blocks the time
 					await db().query(
@@ -284,10 +289,10 @@ export class AppointmentBookingService {
 	// ---------------------------------------------------------------------------------------------------------------- read
 
 	static async detail(userId: number, appointmentId: number): Promise<ApiResponse> {
-		if (!Number.isInteger(appointmentId) || appointmentId <= 0) return fail(404, "Appointment not found");
+		if (!Number.isInteger(appointmentId) || appointmentId <= 0) return fail(404, "We could not find that appointment. It may have been removed, or it belongs to another account.", { code: "APPOINTMENT_NOT_FOUND" });
 		const [row] = (await db().query(`${APPOINTMENT_SELECT} WHERE a.id = :appointmentId AND a.appointment_booked_by = :userId`, { replacements: { appointmentId, userId }, type: QueryTypes.SELECT })) as any[];
 		// Someone else's appointment is "not found", never "forbidden": its existence is not ours to confirm
-		if (!row) return fail(404, "Appointment not found");
+		if (!row) return fail(404, "We could not find that appointment. It may have been removed, or it belongs to another account.", { code: "APPOINTMENT_NOT_FOUND" });
 		return { status: true, code: 200, message: "Appointment retrieved successfully", data: serializePatient(row, new Date()) };
 	}
 
@@ -325,7 +330,7 @@ export class AppointmentBookingService {
 		const outcome = await db().transaction(async (t): Promise<ApiResponse> => {
 			await AppointmentPaymentService.lockOpenPayments(appointmentId, t);
 			const appointment = await Appointment.findOne({ where: { id: appointmentId, appointmentBookedBy: userId }, transaction: t, lock: true });
-			if (!appointment) return fail(404, "Appointment not found");
+			if (!appointment) return fail(404, "We could not find that appointment. It may have been removed, or it belongs to another account.", { code: "APPOINTMENT_NOT_FOUND" });
 			const now = new Date();
 
 			if (["cancelled", "declined", "expired"].includes(appointment.status)) {
@@ -370,7 +375,7 @@ export class AppointmentBookingService {
 
 		// Cheap look first, so the common "not allowed" answers do not take a lock
 		const current = await Appointment.findOne({ where: { id: appointmentId, appointmentBookedBy: userId } });
-		if (!current) return fail(404, "Appointment not found");
+		if (!current) return fail(404, "We could not find that appointment. It may have been removed, or it belongs to another account.", { code: "APPOINTMENT_NOT_FOUND" });
 		const now = new Date();
 		const actions = patientActions(
 			{
@@ -389,15 +394,15 @@ export class AppointmentBookingService {
 		if (startsAt.getTime() === current.scheduleDate.getTime()) return fail(400, "Please choose a different time.");
 
 		const free = await AvailabilityService.isSlotFree(current.medicId, startsAt, current.durationMinutes || cfg().slotMinutes, now, current.id);
-		if (!free.ok) return fail(409, "Sorry, that time is not available. Please choose another time.", { code: "SLOT_TAKEN", reason: free.reason });
+		if (!free.ok) return fail(409, free.reason || "That time is not available. Please choose another time.", { code: "SLOT_TAKEN", slotCode: free.code || "SLOT_TAKEN", reason: free.reason });
 
 		try {
 			return await db().transaction(async (t): Promise<ApiResponse> => {
 				await AvailabilityService.lockDoctor(current.medicId, t);
 				const again = await AvailabilityService.isSlotFree(current.medicId, startsAt, current.durationMinutes || cfg().slotMinutes, new Date(), current.id, t);
-				if (!again.ok) return fail(409, "Sorry, that time is not available. Please choose another time.", { code: "SLOT_TAKEN", reason: again.reason });
+				if (!again.ok) return fail(409, again.reason || "That time is not available. Please choose another time.", { code: "SLOT_TAKEN", slotCode: again.code || "SLOT_TAKEN", reason: again.reason });
 				const appointment = await Appointment.findOne({ where: { id: appointmentId, appointmentBookedBy: userId }, transaction: t, lock: true });
-				if (!appointment) return fail(404, "Appointment not found");
+				if (!appointment) return fail(404, "We could not find that appointment. It may have been removed, or it belongs to another account.", { code: "APPOINTMENT_NOT_FOUND" });
 				// The facts may have changed between the look and the lock
 				const recheck = patientActions(
 					{ status: appointment.status, startsAt: appointment.scheduleDate, endsAt: appointment.endsAt, paidKobo: appointment.paidKobo || 0, refundedKobo: appointment.refundedKobo || 0, serviceChargeKobo: appointment.serviceChargeKobo || 0, rescheduleCount: appointment.rescheduleCount || 0, reviewed: false },
