@@ -19,7 +19,7 @@ const withBookableDoctor = (run: (doctorId: number) => Promise<any>) => async (i
  *     summary: Free appointment times for one consultant
  *     description: >
  *       Returns, for each local date from "from" to "to" (inclusive, at most 31 days) that has at least one free slot, the free slots as UTC instants.
- *       Send startsAt back exactly as received when booking. Slots earlier than 2 hours from now, later than 60 days ahead, already booked, or held
+ *       Send startsAt back exactly as received when booking. Slots earlier than 2 hours from now, already booked, or held
  *       by someone who is paying are not returned. timezone is the zone the doctor's hours are in; use it only for display.
  *     tags: [Consultants]
  *     security: [{ bearerAuth: [] }]
