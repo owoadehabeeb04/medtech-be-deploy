@@ -1,3 +1,4 @@
+import { loadAuthUser } from "../../utils/authUserCache";
 import { ApiResponse } from "../../utils/common.dto";
 import AwsUtil_s3 from "../../utils/aws.s3";
 import { genAlphaNum } from "../../utils";
@@ -17,7 +18,8 @@ export class ConsumerProfileService {
 	}
 
 	static async getProfile(userId: number): Promise<ApiResponse> {
-		const user = await User.findById(userId);
+		// A plain read: use the copy the login check just loaded instead of loading the whole user again
+		const user = (await loadAuthUser(userId)) as unknown as User | null;
 		if (!user) {
 			return { status: false, code: 404, message: "We could not find your account. Please sign in again, or contact support if this keeps happening." };
 		}

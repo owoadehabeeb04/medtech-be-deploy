@@ -6,6 +6,7 @@ import { Op } from "sequelize";
 import { applicationConfig } from "../../config";
 import { AUTH_ROLE, OTP_PURPOSE, USER_STATUS } from "../../constants/constant";
 import { RESPONSE_MESSAGES } from "../../constants/response";
+import { loadAuthUser } from "../../utils/authUserCache";
 import { UserVerificationService } from "../user_verification/UserVerification.service";
 import { User } from "../users/User.model";
 import { UserAuth } from "./UserAuth.model";
@@ -153,8 +154,9 @@ export class UserAuthService {
 		return User.findByEmail(email.toLowerCase().trim());
 	}
 
-	private static async getUserResponse(userId: number) {
-		const user = await User.findById(userId);
+	/** cached: true reads the copy the login check just loaded (for plain reads such as /auth/me); login and sign-up flows always load fresh. */
+	private static async getUserResponse(userId: number, options: { cached?: boolean } = {}) {
+		const user = (options.cached ? await loadAuthUser(userId) : await User.findById(userId)) as unknown as User | null;
 		if (!user) {
 			throw new Error(RESPONSE_MESSAGES.USER_NOT_FOUND);
 		}
@@ -896,7 +898,7 @@ export class UserAuthService {
 	}
 
 	static async me(userId: number): Promise<ApiResponse> {
-		const responseData = await this.getUserResponse(userId);
+		const responseData = await this.getUserResponse(userId, { cached: true });
 		return {
 			status: true,
 			code: 200,

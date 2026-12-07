@@ -3,7 +3,7 @@ import jwt, { JwtPayload as DefaultJwtPayload } from "jsonwebtoken";
 import { applicationConfig } from "../config";
 import { ERR_USER } from "../constants/error-codes";
 import { UserToken } from "../modules/user_token/UserToken.model";
-import { User } from "../modules/users/User.model";
+import { loadAuthUser } from "../utils/authUserCache";
 import { AuthenticatedUser } from "../core/context";
 import { normalizeAuthRole } from "../utils/auth-role";
 
@@ -53,11 +53,11 @@ class Authentication {
 
 				//Get user from DB
 				const t1 = Date.now();
-				const user = await User.findById(tokenData.id);
+				const plainUser = await loadAuthUser(tokenData.id);
 				const tUser = Date.now() - t1;
 				if (tSession + tUser > 1000) console.warn(`[SlowAuth] ${req.method} ${req.originalUrl.split("?")[0]} session=${tSession}ms user=${tUser}ms`);
 
-				if (!user) {
+				if (!plainUser) {
 					return next(
 						manageApplicationErrors({
 							message: "We could not find your account. Please sign in again, or contact support if this keeps happening.",
@@ -67,8 +67,6 @@ class Authentication {
 					);
 				}
 
-				
-				const plainUser = user.get({ plain: true }) as unknown as Record<string, any>;
 
 				req.context.user = {
 					...plainUser,

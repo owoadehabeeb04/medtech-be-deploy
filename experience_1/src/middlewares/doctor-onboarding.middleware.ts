@@ -31,7 +31,8 @@ export const requireDoctorOnboardingCompleted = async (req: Request, res: Respon
 			return;
 		}
 
-		const hydratedUser = await User.findById(user.id);
+		// The user was already loaded in full by verifyToken (account, doctor profile, histories, specialities), so no second load here
+		const hydratedUser = user as unknown as User | undefined;
 		if (!hydratedUser) {
 			res.status(FORBIDDEN_STATUS).json({
 				message: "We could not find your account. Please sign in again, or contact support if this keeps happening.",

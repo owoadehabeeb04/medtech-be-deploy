@@ -62,6 +62,7 @@ import { DoctorWalletTransaction } from "../modules/finances/DoctorWalletTransac
 import { DoctorWithdrawal } from "../modules/finances/DoctorWithdrawal.model";
 import { ensureAppointmentSchema, ensureConsultantSchema, ensureHealthPackageSchema } from "./appointment-migrations";
 import { HealthPackagePurchase } from "../modules/health_packages/HealthPackagePurchase.model";
+import { installAuthUserCacheHooks } from "../utils/authUserCache";
 import { installDirectoryHooks } from "../modules/consultants/DoctorDirectory.hooks";
 import { DoctorDirectory } from "../modules/consultants/DoctorDirectory.model";
 import { ConsumerFavoriteDoctor } from "../modules/consultants/ConsumerFavoriteDoctor.model";
@@ -153,6 +154,7 @@ const connection = async () => {
 		await ensureNotificationSchema(sequelize);
 		await ensureMessagingSchema(sequelize);
 		await ensurePerformanceSchema(sequelize);
+		installAuthUserCacheHooks(sequelize);
 		installDirectoryHooks();
 		console.log("Connection has been established successfully.");
 	} catch (error) {
