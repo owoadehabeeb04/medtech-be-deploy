@@ -28,6 +28,7 @@ import { ownerOnly } from "../middlewares/permission.middleware";
 import drugstoreInternalRouter from "../modules/drugstore_internal/DrugstoreInternal.route";
 import reconciliationRouter from "../modules/reconciliation/Reconciliation.route";
 import jobsRouter from "../modules/jobs/Jobs.route";
+import seedRouter from "../modules/seed/Seed.route";
 import { internalAuthMiddleware } from "../middlewares/internal-auth.middleware";
 import { internalRateLimiter } from "../middlewares/rate-limit.middleware";
 import drugstoreAnalyticsRouter from "../modules/drugstore_orders/DrugstoreAnalytics.route";
@@ -94,6 +95,8 @@ export default function (app: Application) {
 	// Admin read-only reports, protected by the internal signature until the admin login exists
 	apiRouter.use("/internal/reconciliation", internalAuthMiddleware, internalRateLimiter, reconciliationRouter);
 	apiRouter.use("/internal/jobs", internalAuthMiddleware, internalRateLimiter, jobsRouter);
+	// Staging test data (pharmacies around Ikeja and Ikotun). Only exists when SEED_ENABLED=true
+	if (process.env.SEED_ENABLED === "true") apiRouter.use("/internal/admin/seed", internalAuthMiddleware, internalRateLimiter, seedRouter);
 
 	app.use("/api/v1/merchant", apiRouter);
 }
