@@ -291,3 +291,65 @@ export const prepareDoctor = async (email: string, typeKeys?: string[]) => {
 	const types = await listedTypes(doctorId);
 	return { doctorId, consultationTypes: types, unknownKeys: unknown, changes };
 };
+
+/**
+ * Appointments that start in a few minutes, for testing the reminders, the Start button and the doctor's "today" screens. Booking cannot be
+ * done that close to the start (there is a minimum lead time), so each one is booked into a normal free slot through the real booking, payment and
+ * accept steps, then moved to start N minutes from now. Tagged "[seed]", so the usual DELETE removes them.
+ */
+export const seedStartingSoon = async (email: string, minutesList: number[], target: "confirmed" | "pending") => {
+	const doctorId = await findDoctor(email);
+	const run = { changes: [] } as unknown as SeedRun;
+	await makeBookable(doctorId, run);
+	const types = await listedTypes(doctorId);
+	if (!types.length) throw new Error("This doctor offers no consultation types. Call doctor-ready first.");
+
+	const today = DateTime.now().setZone("Africa/Lagos");
+	const free = await AvailabilityService.freeSlots(doctorId, today.toFormat("yyyy-LL-dd"), today.plus({ days: 10 }).toFormat("yyyy-LL-dd"));
+	const soonest = Date.now() + 3 * 3600_000;
+	const slots: string[] = ((free.data as any)?.days || []).flatMap((day: any) => day.slots.map((slot: any) => slot.startsAt)).filter((startsAt: string) => new Date(startsAt).getTime() > soonest);
+	if (slots.length < minutesList.length) throw new Error("Not enough free slots to book from. Add opening hours first.");
+
+	// Book, pay and accept everything first (each in its own normal slot), then move them, the latest first
+	const booked: Array<{ id: number; minutes: number }> = [];
+	for (let i = 0; i < minutesList.length; i += 1) {
+		const minutes = minutesList[i];
+		const patient = await ensurePatient(i + 1);
+		const result = await AppointmentBookingService.book(patient.id, {
+			doctorId,
+			consultationType: types[i % types.length],
+			patientKind: "self",
+			patientName: patient.name,
+			gender: i % 2 ? "female" : "male",
+			age: 25 + i * 6,
+			startsAt: slots[i * 2],
+			symptoms: SYMPTOMS[i % SYMPTOMS.length],
+			additionalInfo: `${TAG} Starts in ${minutes} minutes`,
+		});
+		if (!result.status) throw new Error(`book: ${result.message}`);
+		const appointment = result.data as any;
+		const id = Number(appointment.appointmentId ?? appointment.id);
+		await fundWallet(patient.id, Number(appointment.totalKobo ?? appointment.amounts?.totalKobo ?? 0) || 5_000_000);
+		await mustWork(AppointmentPaymentService.payWithWallet(patient.id, id), "pay");
+		if (target === "confirmed") await mustWork(AppointmentDoctorService.accept(doctorId, id), "accept");
+		booked.push({ id, minutes });
+	}
+
+	// One doctor cannot be in two visits at once, so a visit that would still be running when the next one starts is cut short
+	const created: Array<Record<string, unknown>> = [];
+	const byLatest = [...booked].sort((x, y) => y.minutes - x.minutes);
+	let nextStart: number | null = null;
+	for (const item of byLatest) {
+		await db().query(
+			`UPDATE appointments
+			    SET ends_at = least(now() + make_interval(mins => :minutes) + (ends_at - schedule_date), CASE WHEN CAST(:next AS int) IS NULL THEN 'infinity'::timestamptz ELSE now() + make_interval(mins => CAST(:next AS int) - 1) END),
+			        schedule_date = now() + make_interval(mins => :minutes), updated_at = now()
+			  WHERE id = :id`,
+			{ replacements: { id: item.id, minutes: item.minutes, next: nextStart } }
+		);
+		nextStart = item.minutes;
+		const [row] = (await db().query(`SELECT id, status, schedule_date, ends_at, patient_name FROM appointments WHERE id = :id`, { replacements: { id: item.id }, type: QueryTypes.SELECT })) as any[];
+		created.unshift({ appointmentId: item.id, status: row.status, patient: row.patient_name, startsAt: row.schedule_date, endsAt: row.ends_at, startsInMinutes: item.minutes });
+	}
+	return { doctorId, created };
+};
