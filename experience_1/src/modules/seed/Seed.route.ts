@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response, Router } from "express";
-import { getLastSeedRun, prepareDoctor, removeSeed, seedStartingSoon, startSeed } from "./Seed.service";
+import { getLastSeedRun, prepareDoctor, removeSeed, repairSeedLogins, seedStartingSoon, startSeed } from "./Seed.service";
 
 // Mounted behind the internal signature check (core/routes.ts) and only when SEED_ENABLED=true. Staging test data only.
 const router: Router = Router();
@@ -57,6 +57,15 @@ router.post("/doctor-soon", async (req: Request, res: Response, next: NextFuncti
 	} catch (error) {
 		res.response = { statusCode: 400, message: (error as Error).message };
 		return next();
+	}
+});
+
+router.post("/repair-logins", async (_req: Request, res: Response, next: NextFunction) => {
+	try {
+		res.response = { statusCode: 200, message: "Seed patient logins checked", data: await repairSeedLogins() };
+		return next();
+	} catch (error) {
+		return next(error);
 	}
 });
 
