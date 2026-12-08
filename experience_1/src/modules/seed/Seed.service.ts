@@ -254,3 +254,40 @@ export const removeSeed = async (): Promise<Record<string, number>> => {
 	}
 	return out;
 };
+
+const DEFAULT_TYPES = ["general-consultation", "dental", "mental-health", "eye-care"];
+
+/**
+ * Makes one doctor account show up with consultation types, so the patient app can be tested against it: the chosen specialities (each one is a
+ * consultation type), a rate, weekly hours and finished onboarding. Only fills what is missing and never books anything; what it changed is returned.
+ */
+export const prepareDoctor = async (email: string, typeKeys?: string[]) => {
+	const doctorId = await findDoctor(email);
+	const changes: string[] = [];
+	const run = { changes } as SeedRun;
+	const keys = (typeKeys && typeKeys.length ? typeKeys : DEFAULT_TYPES).map((key) => String(key).trim()).filter(Boolean);
+	const known = (await db().query(`SELECT id, key FROM specialities WHERE key IN (:keys) AND is_active IS NOT FALSE`, { replacements: { keys }, type: QueryTypes.SELECT })) as any[];
+	const unknown = keys.filter((key) => !known.some((row) => row.key === key));
+	if (!known.length) throw new Error(`None of these are active consultation types: ${keys.join(", ")}`);
+
+	const [rules] = (await db().query(`SELECT count(*)::int AS n FROM doctor_availability_rules WHERE doctor_id = :id`, { replacements: { id: doctorId }, type: QueryTypes.SELECT })) as any[];
+	if (!rules.n) {
+		const result = await AvailabilityService.replaceWeekly(doctorId, [1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, ranges: [{ start: "09:00", end: "17:00" }] })));
+		if (!result.status) throw new Error(`Could not set opening hours: ${result.message}`);
+		changes.push("weekly hours set to Monday to Saturday, 09:00 to 17:00");
+	}
+	for (const row of known) {
+		const [have] = (await db().query(`SELECT id FROM user_specialities WHERE user_id = :id AND speciality_id = :spec`, { replacements: { id: doctorId, spec: row.id }, type: QueryTypes.SELECT })) as any[];
+		if (have) {
+			await db().query(`UPDATE user_specialities SET is_active = true WHERE id = :rowId`, { replacements: { rowId: have.id } });
+		} else {
+			await db().query(`INSERT INTO user_specialities (user_id, speciality_id, is_active) VALUES (:id, :spec, true)`, { replacements: { id: doctorId, spec: row.id } });
+			changes.push(`added consultation type ${row.key}`);
+		}
+	}
+	// after the chosen types are in, so it does not add a default one
+	await makeBookable(doctorId, run);
+
+	const types = await listedTypes(doctorId);
+	return { doctorId, consultationTypes: types, unknownKeys: unknown, changes };
+};
