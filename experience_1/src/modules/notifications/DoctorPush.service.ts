@@ -77,16 +77,18 @@ export const sendPendingDoctorPushes = async (batch = 50, sender: PushSender = f
 export const createConsultationReminders = async (now: Date = new Date()): Promise<{ reminders: number }> => {
 	const sequelize = DoctorNotification.sequelize!;
 	const rows: any[] = await sequelize.query(
-		`SELECT a.id, a.medic_id, a.patient_name, a.schedule_date, coalesce(nullif(up.profile_image, ''), nullif(u.profile_picture, '')) AS image,
+		`SELECT a.id, a.medic_id, a.appointment_booked_by, a.patient_name, a.schedule_date, trim(concat(d.first_name, ' ', d.last_name)) AS doctor_name, coalesce(nullif(up.profile_image, ''), nullif(u.profile_picture, '')) AS image,
 		        (a.schedule_date > CAST(:now AS timestamptz) + interval '5 minutes') AS fifteen
 		   FROM appointments a
 		   LEFT JOIN users u ON u.id = a.appointment_booked_by
+		   LEFT JOIN users d ON d.id = a.medic_id
 		   LEFT JOIN user_profiles up ON up.user_id = a.appointment_booked_by
 		  WHERE a.status = 'confirmed' AND a.schedule_date > CAST(:now AS timestamptz) AND a.schedule_date <= CAST(:now AS timestamptz) + interval '15 minutes'
 		  LIMIT 500`,
 		{ replacements: { now }, type: QueryTypes.SELECT }
 	);
 	const { DoctorNotificationsService } = await import("./DoctorNotifications.service");
+	const { PatientNotificationsService } = await import("./PatientNotifications.service");
 	let reminders = 0;
 	for (const row of rows) {
 		const name = row.patient_name || "your patient";
@@ -100,6 +102,18 @@ export const createConsultationReminders = async (now: Date = new Date()): Promi
 			actorImage: row.image || null,
 		});
 		if (created) reminders += 1;
+		// The patient hears about the same consultation, with the doctor's name
+		if (row.appointment_booked_by) {
+			const doctor = row.doctor_name ? `Dr ${row.doctor_name}` : "your consultant";
+			await PatientNotificationsService.createQuietly({
+				userId: Number(row.appointment_booked_by),
+				type: row.fifteen ? "reminder_15" : "reminder_5",
+				title: row.fifteen ? `Your consultation with ${doctor} is 15 minutes away` : `Your consultation with ${doctor} begins in 5 minutes`,
+				dedupeKey: `r${row.fifteen ? "15" : "5"}:${row.id}:${new Date(row.schedule_date).getTime()}`,
+				appointmentId: Number(row.id),
+				actorName: row.doctor_name || null,
+			});
+		}
 	}
 	return { reminders };
 };

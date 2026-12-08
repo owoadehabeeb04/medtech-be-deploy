@@ -27,6 +27,7 @@ import walletRouter from "../modules/wallet/Wallet.route";
 import messagingRouter from "../modules/messaging/Messaging.route";
 import doctorHomeRouter from "../modules/doctor_home/DoctorHome.route";
 import doctorNotificationsRouter from "../modules/notifications/Notifications.route";
+import patientNotificationsRouter from "../modules/notifications/PatientNotifications.route";
 import homeRouter from "../modules/home/Home.route";
 import healthPackagesRouter from "../modules/health_packages/HealthPackages.route";
 import drugstoreRouter from "../modules/drugstore/Drugstore.route";
@@ -70,6 +71,7 @@ export default function (app: Application) {
 		router.use("/doctor", doctorAppointmentsRouter);
 		router.use("/doctor/finances", doctorFinancesRouter);
 		router.use("/doctor/notifications", doctorNotificationsRouter);
+		router.use("/notifications", patientNotificationsRouter);
 		router.use("/messages", messagingRouter);
 		router.use("/doctor", doctorHomeRouter);
 		router.use("/wallet", walletRouter);

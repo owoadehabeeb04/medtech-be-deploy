@@ -56,6 +56,7 @@ import { Message } from "../modules/messaging/Message.model";
 import { MessageAttachment } from "../modules/messaging/MessageAttachment.model";
 import { UserDeviceToken } from "../modules/messaging/UserDeviceToken.model";
 import { DoctorNotification } from "../modules/notifications/DoctorNotification.model";
+import { PatientNotification } from "../modules/notifications/PatientNotification.model";
 import { DoctorWallet } from "../modules/finances/DoctorWallet.model";
 import { DoctorEarning } from "../modules/finances/DoctorEarning.model";
 import { DoctorWalletTransaction } from "../modules/finances/DoctorWalletTransaction.model";
@@ -79,7 +80,7 @@ const connection = async () => {
 	const doctor_reviews_mod = [DoctorReview, DoctorReviewReply, DoctorReviewStat, DoctorReviewVote];
 	const consultant_mod = [DoctorDirectory, ConsumerFavoriteDoctor, HealthPackagePurchase];
 	const finance_mod = [DoctorWallet, DoctorEarning, DoctorWalletTransaction, DoctorWithdrawal];
-	const notification_mod = [DoctorNotification];
+	const notification_mod = [DoctorNotification, PatientNotification];
 	const messaging_mod = [Conversation, Message, MessageAttachment, UserDeviceToken];
 	const drugstore_mod = [
 		DrugstoreCart,

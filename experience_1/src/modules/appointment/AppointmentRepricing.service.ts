@@ -3,9 +3,6 @@ import { Appointment } from "./Appointment.model";
 import { priceFor } from "./AppointmentPolicy";
 import { recordAppointmentEvent } from "./AppointmentEvents";
 import { AppointmentPaymentService } from "./AppointmentPayment.service";
-import { MessageAlerts } from "../messaging/MessageAlerts";
-
-const naira = (kobo: number) => `₦${(kobo / 100).toLocaleString("en-NG", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 
 // How long a patient gets to pay after the fee changed (the normal hold is short)
 const holdMinutes = () => Number(process.env.PRICE_CHANGE_HOLD_MINUTES) || 60;
@@ -56,25 +53,4 @@ export const repriceUnpaidBookings = async (doctorId: number, newRateKobo: numbe
 		changed.push({ appointmentId: appointment.id, patientId: appointment.appointmentBookedBy, bookingCode: appointment.bookingCode, previousTotalKobo, newTotalKobo: pricing.totalKobo, holdUntil });
 	}
 	return changed;
-};
-
-/** After the fee change is saved: a push to each patient's phone (best effort; the email is sent from the appointment history). */
-export const pushPriceChanges = async (changes: Repriced[]): Promise<void> => {
-	await Promise.all(
-		changes.map(async (change) => {
-			const up = change.newTotalKobo > change.previousTotalKobo;
-			try {
-				await MessageAlerts.pushToPatient(change.patientId, {
-					title: up ? "Consultation fee updated" : "Consultation fee lowered",
-					body: up
-						? `The fee for your appointment went from ${naira(change.previousTotalKobo)} to ${naira(change.newTotalKobo)}. Top up your wallet to keep your slot.`
-						: `Good news: the fee for your appointment dropped from ${naira(change.previousTotalKobo)} to ${naira(change.newTotalKobo)}.`,
-					data: { type: "appointment_price_changed", appointmentId: String(change.appointmentId) },
-					collapseKey: `appointment-price-${change.appointmentId}`,
-				});
-			} catch (error) {
-				console.error(`[Repricing] push for appointment ${change.appointmentId}: ${(error as Error).message}`);
-			}
-		})
-	);
 };

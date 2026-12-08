@@ -1,4 +1,5 @@
 import {
+	AfterCreate,
 	AllowNull,
 	BelongsTo,
 	Column,
@@ -11,6 +12,7 @@ import {
 	Unique,
 } from "sequelize-typescript";
 import { DrugstoreWallet } from "./DrugstoreWallet.model";
+import { PatientNotificationsService } from "../notifications/PatientNotifications.service";
 
 @Table({
 	tableName: "drugstore_wallet_transactions",
@@ -65,4 +67,14 @@ export class DrugstoreWalletTransaction extends Model<DrugstoreWalletTransaction
 	@AllowNull(true)
 	@Column(DataType.STRING(30))
 	declare kind: string | null;
+
+	/**
+	 * Every credit tells the patient in the same transaction (top-ups, and refunds that are not already described by an appointment event).
+	 * Debits are the patient's own action and are not announced.
+	 */
+	@AfterCreate
+	static async tellPatient(row: DrugstoreWalletTransaction, options: { transaction?: any }): Promise<void> {
+		if (row.type !== "credit" || row.kind === "consultation_refund") return;
+		await PatientNotificationsService.fromWalletCredit({ id: row.id, walletId: row.walletId, amount: Number(row.amount), kind: row.kind, appointmentId: (row as any).appointmentId ?? null }, options?.transaction);
+	}
 }

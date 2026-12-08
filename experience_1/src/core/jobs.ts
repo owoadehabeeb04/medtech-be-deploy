@@ -9,6 +9,7 @@ import { sendPendingAppointmentEmails } from "../modules/appointment/Appointment
 import { releaseEarnings, runPayoutSweeperOnce } from "../modules/finances/FinanceJobs";
 import { AttachmentsService } from "../modules/messaging/Attachments.service";
 import { createConsultationReminders, sendPendingDoctorPushes } from "../modules/notifications/DoctorPush.service";
+import { sendPendingPatientPushes } from "../modules/notifications/PatientPush.service";
 import { DrugstoreService } from "../modules/drugstore/Drugstore.service";
 
 let runtime: JobsRuntime | null = null;
@@ -74,7 +75,8 @@ export const experienceJobs = (sequelize: Sequelize): JobDefinition[] => {
 	jobs.push(
 		{ name: "appointment-reminders", everyMs: 60 * 1000, run: async () => ({ ...(await createConsultationReminders()) }) },
 		{ name: "chat-attachment-cleanup", everyMs: 60 * 60 * 1000, run: async () => ({ removed: await AttachmentsService.purgeUnsent() }) },
-		{ name: "doctor-push", everyMs: 30 * 1000, run: async () => ({ ...(await sendPendingDoctorPushes()) }) }
+		{ name: "doctor-push", everyMs: 30 * 1000, run: async () => ({ ...(await sendPendingDoctorPushes()) }) },
+		{ name: "patient-push", everyMs: 30 * 1000, run: async () => ({ ...(await sendPendingPatientPushes()) }) }
 	);
 
 	// Safety net for the consultant list: rebuilds every doctor's row, so nothing stays wrong for long even if a refresh was missed

@@ -1,3 +1,4 @@
+import { PatientNotificationsService } from "../notifications/PatientNotifications.service";
 import crypto from "crypto";
 import { calculateOnlineOrderServiceCharge } from "@medtech/utils";
 import { Op, Transaction } from "sequelize";
@@ -306,7 +307,7 @@ export class DrugstoreService {
 		metadata?: Record<string, unknown> | null;
 		transaction?: Transaction;
 	}) {
-		await DrugstoreOrderStatusHistory.create(
+		const history = await DrugstoreOrderStatusHistory.create(
 			{
 				orderId: params.orderId,
 				statusType: params.statusType,
@@ -319,6 +320,8 @@ export class DrugstoreService {
 			},
 			{ transaction: params.transaction }
 		);
+		// The patient's bell: order placed, picked up, on its way, delivered, cancelled
+		if (params.statusType !== "sync") await PatientNotificationsService.fromOrderStatus({ historyId: String(history.id), orderId: params.orderId, statusType: params.statusType, toStatus: params.toStatus }, params.transaction);
 	}
 
 	private static buildSyncPayload(order: DrugstoreOrder, items: DrugstoreOrderItem[]) {
@@ -1052,9 +1055,8 @@ export class DrugstoreService {
 				{ transaction }
 			);
 
-			for (const item of latestSnapshots) {
-				await DrugstoreOrderItem.create(
-					{
+			await DrugstoreOrderItem.bulkCreate(
+				latestSnapshots.map((item) => ({
 						orderId: order.id,
 						merchantId: item.merchantId,
 						merchantProductId: item.merchantProductId,
@@ -1073,10 +1075,9 @@ export class DrugstoreService {
 						lineVatTotal: toNumber(item.lineVatTotal),
 						lineDiscountTotal: toNumber(item.lineDiscountTotal),
 						lineTotal: toNumber(item.lineTotal),
-					},
-					{ transaction }
-				);
-			}
+				})),
+				{ transaction }
+			);
 
 			await this.createStatusHistory({
 				orderId: order.id,
@@ -1679,6 +1680,8 @@ export class DrugstoreService {
 		const events = await DrugstoreSyncEvent.findAll({
 			where: {
 				status: { [Op.in]: [SYNC_PENDING, SYNC_FAILED] },
+				// Events that used up their attempts are skipped below anyway; leaving them in the query lets old dead events fill the batch and starve fresh ones
+				attempts: { [Op.lt]: maxAttempts },
 				[Op.or]: [{ nextRetryAt: null }, { nextRetryAt: { [Op.lte]: now } }],
 			},
 			order: [["createdAt", "ASC"]],
