@@ -13,6 +13,10 @@ export async function ensurePerformanceSchema(sequelize: Sequelize): Promise<voi
 		// User load joins these on user_id
 		`CREATE INDEX IF NOT EXISTS user_profiles_user_id_idx ON user_profiles (user_id)`,
 		`CREATE INDEX IF NOT EXISTS doctor_profiles_user_id_idx ON doctor_profiles (user_id)`,
+		// Sync worker poll: only unfinished events, oldest first
+		`CREATE INDEX IF NOT EXISTS drugstore_sync_events_open_idx ON drugstore_sync_events (created_at) WHERE status IN ('pending','failed')`,
+		// Appointment reminder scan: WHERE status = ? AND schedule_date in a window (no doctor in the filter, so the per-doctor indexes cannot serve it)
+		`CREATE INDEX IF NOT EXISTS appointments_status_date_idx ON appointments (status, schedule_date)`,
 	];
 	for (const statement of statements) {
 		try {

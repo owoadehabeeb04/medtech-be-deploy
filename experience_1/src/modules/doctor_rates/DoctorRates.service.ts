@@ -2,7 +2,7 @@ import { Sequelize } from "sequelize";
 import { ApiResponse } from "../../utils/common.dto";
 import { koboToNgn, ngnToKobo } from "../../utils/money";
 import { DoctorHealthPackage } from "../doctor_health_packages/DoctorHealthPackage.model";
-import { repriceUnpaidBookings, pushPriceChanges } from "../appointment/AppointmentRepricing.service";
+import { repriceUnpaidBookings } from "../appointment/AppointmentRepricing.service";
 import { DoctorConsultationRate } from "./DoctorConsultationRate.model";
 import { DoctorSubscriptionPlan } from "./DoctorSubscriptionPlan.model";
 import { ReplaceDoctorSubscriptionPlansDTO, UpsertDoctorConsultationRateDTO } from "./DoctorRates.dto";
@@ -81,8 +81,6 @@ export class DoctorRatesService {
 			const moved = feeChanged ? await repriceUnpaidBookings(doctorId, values.amountKobo, t) : [];
 			return { consultationRate: saved, repriced: moved };
 		});
-		// Tell the patients' phones once the change is safely saved
-		if (repriced.length > 0) void pushPriceChanges(repriced);
 
 		return {
 			status: true,
