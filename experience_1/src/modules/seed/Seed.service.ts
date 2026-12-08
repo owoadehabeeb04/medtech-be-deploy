@@ -1,8 +1,9 @@
-import { QueryTypes } from "sequelize";
+import { Op, QueryTypes } from "sequelize";
 import { DateTime } from "luxon";
 import crypto from "crypto";
 import { User } from "../users/User.model";
 import { UserAuthService } from "../user_auth/UserAuth.service";
+import { UserAuth } from "../user_auth/UserAuth.model";
 import { AvailabilityService } from "../availability/Availability.service";
 import { AppointmentBookingService } from "../appointment/AppointmentBooking.service";
 import { AppointmentPaymentService } from "../appointment/AppointmentPayment.service";
@@ -100,7 +101,25 @@ const ensurePatient = async (n: number): Promise<{ id: number; name: string; ema
 		user = await User.findOne({ where: { email } });
 	}
 	if (!user) throw new Error(`Could not create ${email}`);
+	await ensureSeedLogin(user);
 	return { id: Number(user.id), name: `${firstName} ${lastName}`, email };
+};
+
+/** A seed patient must always be able to log in. A user row that lost its password record (a cleanup that could not remove the user) gets it back. */
+const ensureSeedLogin = async (user: User): Promise<boolean> => {
+	const auth = await UserAuth.findByUserId(Number(user.id));
+	if (auth && auth.password) return false;
+	const password = await UserAuth.encryptPassword(PASSWORD);
+	if (auth) await auth.update({ password, emailVerified: true });
+	else await UserAuth.new({ userId: Number(user.id), identifier: user.email, password, emailVerified: true } as any);
+	return true;
+};
+
+export const repairSeedLogins = async (): Promise<{ checked: number; repaired: string[] }> => {
+	const users = await User.findAll({ where: { email: { [Op.like]: "seed.patient%@yopmail.com" } } });
+	const repaired: string[] = [];
+	for (const user of users) if (await ensureSeedLogin(user)) repaired.push(user.email);
+	return { checked: users.length, repaired };
 };
 
 const fundWallet = async (userId: number, amountKobo: number) => {
